@@ -464,8 +464,10 @@ impl Library for FakeLibrary {
         Ok(file)
     }
 
-    async fn resolve(&self, file: &LibraryFile) -> CoreResult<PathBuf> {
-        Ok(PathBuf::from("/srv/media").join(&file.path))
+    async fn resolve(&self, file: &LibraryFile) -> CoreResult<PlaybackInput> {
+        Ok(PlaybackInput::File(
+            PathBuf::from("/srv/media").join(&file.path),
+        ))
     }
 }
 

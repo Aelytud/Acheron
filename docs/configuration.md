@@ -31,6 +31,7 @@ printf '%s' 'a-password' | acheron hash-password          # for auth.local.users
 | `ACHERON_AUTH__OIDC__CLIENT_SECRET` | OIDC with a confidential client |
 | `ACHERON_AUTH__FORWARD_AUTH__SHARED_SECRET` | optional, additional check for the proxy outpost |
 | `ACHERON_AIOSTREAMS__PASSWORD` | `aiostreams.url` is set |
+| `ACHERON_SEAFILE__TOKEN` | `seafile.url` is set |
 | `ACHERON_DATABASE__URL` | optional; without it everything is lost on restart |
 
 ## `aiostreams`
@@ -87,7 +88,7 @@ unless another addon knows the same titles.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `folders` | none | List of `name` (shown in the app, unique) and `path` (absolute). Acheron only reads them |
-| `scan_interval_minutes` | `60` | Time between two scans, `0` = only by hand |
+| `scan_interval_minutes` | `60` | Time between two scans, also of Seafile, `0` = only by hand |
 
 ### Naming files
 
@@ -114,6 +115,20 @@ nothing. The library page reports subfolders that are suddenly empty and links w
 Files that are not matched can still be played. Someone with the permission `library.manage` can
 set the title on the library page; a scan does not change that match again until it is set back to
 automatic.
+
+## `seafile`
+
+One library of a [Seafile](https://www.seafile.com) server (13 or newer) as part of the library.
+Its files are found, named and matched like those of a folder and played from Seafile directly.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `url` | none | Address of Seafile as the server reaches it |
+| `token` | empty | API token of the library, required with `url`. Secret: `ACHERON_SEAFILE__TOKEN` |
+| `name` | `Seafile` | Shown in the app. Changing it later makes all files new ones |
+
+Create the token in Seafile in the menu of the library under **Advanced → API Token** with the
+permission **Read-Only**. It gives access to this library only. Encrypted libraries cannot be read.
 
 ## `playback`
 

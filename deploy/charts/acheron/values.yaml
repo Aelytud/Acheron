@@ -65,7 +65,7 @@ cache:
 secrets:
   # Secret whose keys are environment variables, e.g.
   #   ACHERON_AUTH__SESSION__SECRET, ACHERON_AUTH__OIDC__CLIENT_SECRET,
-  #   ACHERON_AIOSTREAMS__PASSWORD, ACHERON_DATABASE__URL,
+  #   ACHERON_AIOSTREAMS__PASSWORD, ACHERON_SEAFILE__TOKEN, ACHERON_DATABASE__URL,
   #   ACHERON_AUTH__FORWARD_AUTH__SHARED_SECRET
   existingSecret: ""
   # Inline secrets (the chart creates a Secret). Development only.

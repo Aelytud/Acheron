@@ -1,9 +1,8 @@
 //! One run over all folders.
 
-use std::path::PathBuf;
 use std::time::Duration;
 
-use acheron_core::playback::{MediaFacts, PlaybackInput};
+use acheron_core::playback::MediaFacts;
 use acheron_core::{CoreError, CoreResult};
 use anyhow::Context as _;
 use chrono::{DateTime, Utc};
@@ -12,7 +11,7 @@ use futures_util::{StreamExt as _, TryStreamExt as _, stream};
 use crate::matching::find_matches;
 use crate::plan::{PlannedFile, plan};
 use crate::service::Inner;
-use crate::walk::{FolderContent, walk};
+use crate::walk::{FileSource, FolderContent, walk};
 
 const PARALLEL_PROBES: usize = 4;
 /// A hanging network drive must not stop the scan.
@@ -23,7 +22,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 pub async fn scan(library: &Inner, expired_before: Option<DateTime<Utc>>) -> CoreResult<bool> {
     let folders = library.folders.clone();
     let cancelled = library.cancelled.subscribe();
-    let contents: Vec<(String, FolderContent)> = tokio::task::spawn_blocking(move || {
+    let mut contents: Vec<(String, FolderContent)> = tokio::task::spawn_blocking(move || {
         folders
             .iter()
             .map(|f| (f.name.clone(), walk(f, || *cancelled.borrow())))
@@ -31,6 +30,9 @@ pub async fn scan(library: &Inner, expired_before: Option<DateTime<Utc>>) -> Cor
     })
     .await
     .context("walking the folders failed")?;
+    if let Some(seafile) = &library.seafile {
+        contents.push((seafile.name.clone(), seafile.list().await));
+    }
 
     let has_unsettled = contents.iter().any(|(_, c)| !c.unsettled.is_empty());
 
@@ -82,8 +84,8 @@ pub async fn scan(library: &Inner, expired_before: Option<DateTime<Utc>>) -> Cor
 async fn save_facts(library: &Inner, planned: &PlannedFile) -> CoreResult<Option<String>> {
     let mut file = planned.file.clone();
     let mut unreadable = None;
-    if let Some(path) = &planned.probe {
-        let facts = probe(library, path.clone()).await;
+    if let Some(source) = &planned.probe {
+        let facts = probe(library, source).await;
         if facts.is_none() {
             unreadable = Some(format!("{}/{}", file.folder, file.path));
         }
@@ -100,8 +102,8 @@ async fn save_facts(library: &Inner, planned: &PlannedFile) -> CoreResult<Option
     Ok(unreadable)
 }
 
-async fn probe(library: &Inner, path: PathBuf) -> Option<MediaFacts> {
-    let input = PlaybackInput::File(path);
+async fn probe(library: &Inner, source: &FileSource) -> Option<MediaFacts> {
+    let input = library.input(source).await.ok()?;
     match tokio::time::timeout(PROBE_TIMEOUT, library.player.probe(&input)).await {
         Ok(Ok(facts)) => Some(facts),
         Ok(Err(error)) => {

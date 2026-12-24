@@ -12,9 +12,9 @@
   const text = $derived.by(() => {
     if (scan.running) {
       const seen = count(scan.filesSeen, 'file', 'files');
-      return scan.filesTotal ? `Looking through the folders: ${scan.filesSeen} of ${count(scan.filesTotal, 'file', 'files')}.` : `Looking through the folders: ${seen} so far.`;
+      return scan.filesTotal ? `Looking through the library: ${scan.filesSeen} of ${count(scan.filesTotal, 'file', 'files')}.` : `Looking through the library: ${seen} so far.`;
     }
-    if (!scan.finishedAt) return 'The folders were not scanned yet.';
+    if (!scan.finishedAt) return 'The library was not scanned yet.';
     const changes = [scan.added > 0 ? `${scan.added} added` : '', scan.removed > 0 ? `${scan.removed} removed` : ''].filter(Boolean).join(', ');
     return `Last scan ${at(scan.finishedAt)}: ${count(scan.filesSeen, 'file', 'files')}${changes ? `, ${changes}` : ', no changes'}.`;
   });

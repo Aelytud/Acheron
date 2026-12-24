@@ -14,6 +14,7 @@ from the shared Kronos crates; see
            ──► metadata addons    catalogs, titles, episodes
            ──► media hosts        the video itself, through ffmpeg or the relay
            ──► /media (read only) library
+           ──► Seafile            library, its files through ffmpeg or the relay
            ──► PostgreSQL         progress, watchlist, preferences, library matches, tokens
    Prometheus ──► acheron :9090 /metrics, kubelet ──► :9090 /healthz /readyz
 ```
@@ -25,7 +26,7 @@ from the shared Kronos crates; see
 | `acheron-core` | `Config` with validation, domain types, permissions, the traits below |
 | `acheron-sources` | AIOStreams client (`StreamSource`), Stremio addons (`Metadata`) |
 | `acheron-playback` | Playback sessions, ffmpeg and ffprobe, relay of unchanged files (`Player`) |
-| `acheron-library` | Scan of the folders, file names, matching (`Library`) |
+| `acheron-library` | Scan of the folders and of Seafile, file names, matching (`Library`) |
 | `acheron-db` | `Store` in memory and in PostgreSQL |
 | `acheron-server` | `/api/v1` routes, picks the source, maps errors |
 | `acheron-cli` | `acheron` binary: puts the parts together, subcommands |

@@ -1,21 +1,20 @@
 //! Compares the folders with the stored files.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
 
 use acheron_core::media::{LibraryFile, MediaKind};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::parser::{ParsedPath, parse};
-use crate::walk::{FolderContent, FoundFile};
+use crate::walk::{FileSource, FolderContent, FoundFile};
 
 /// A file that is there, as it should be stored.
 pub struct PlannedFile {
     pub file: LibraryFile,
     pub parsed: ParsedPath,
     /// The technical facts are missing or outdated: read them from here.
-    pub probe: Option<PathBuf>,
+    pub probe: Option<FileSource>,
     /// Differs from what is stored.
     pub is_changed: bool,
 }
@@ -85,7 +84,7 @@ pub fn plan(
                 && let Some(file) = stored.remove(&key)
             {
                 let needs_probe = file.duration_secs.is_none() && file.video_codec.is_none();
-                let probe = needs_probe.then_some(found.absolute);
+                let probe = needs_probe.then_some(found.source);
                 plan.files.push(planned(file, probe, false));
             } else {
                 left.push((key, found));
@@ -123,7 +122,7 @@ pub fn plan(
             plan.added += 1;
             new_file(key, &found)
         };
-        plan.files.push(planned(file, Some(found.absolute), true));
+        plan.files.push(planned(file, Some(found.source), true));
     }
 
     // Files below the topmost subfolder in which nothing is left, by folder and subfolder.
@@ -229,7 +228,7 @@ fn new_file((folder, path): (String, String), found: &FoundFile) -> LibraryFile 
 }
 
 /// Takes over what the path says, except where a match already decided.
-pub fn planned(mut file: LibraryFile, probe: Option<PathBuf>, is_changed: bool) -> PlannedFile {
+pub fn planned(mut file: LibraryFile, probe: Option<FileSource>, is_changed: bool) -> PlannedFile {
     let parsed = parse(&file.path);
     let before = file.clone();
     let best = &parsed.candidates[0];

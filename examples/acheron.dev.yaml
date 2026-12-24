@@ -34,6 +34,10 @@ playback:
 #   folders:
 #     - { name: Movies, path: /srv/media/movies }
 
+# A Seafile library (token: ACHERON_SEAFILE__TOKEN):
+# seafile:
+#   url: http://127.0.0.1:8000
+
 # Sources (password: ACHERON_AIOSTREAMS__PASSWORD):
 # aiostreams:
 #   url: http://127.0.0.1:3000

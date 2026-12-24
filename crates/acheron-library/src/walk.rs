@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 use acheron_core::config::LibraryFolder;
 use chrono::{DateTime, SubsecRound as _, Utc};
 use regex::Regex;
-use walkdir::{DirEntry, WalkDir};
+use walkdir::WalkDir;
 
 /// Files changed more recently may still be written.
 const SETTLE_TIME: Duration = Duration::from_secs(60);
@@ -56,11 +56,19 @@ static EXTRA: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid pattern")
 });
 
+/// Where the content of a file is read from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileSource {
+    Local(PathBuf),
+    /// Path inside of the Seafile library.
+    Seafile(String),
+}
+
 #[derive(Debug)]
 pub struct FoundFile {
     /// Relative to the folder, separated by `/`.
     pub path: String,
-    pub absolute: PathBuf,
+    pub source: FileSource,
     pub size_bytes: u64,
     /// In the precision of the database.
     pub modified_at: DateTime<Utc>,
@@ -101,7 +109,8 @@ pub fn walk(folder: &LibraryFolder, is_cancelled: impl Fn() -> bool) -> FolderCo
             if entry.depth() == 0 {
                 return true;
             }
-            if is_skipped(entry) {
+            let name = entry.file_name().to_string_lossy();
+            if is_skipped(&name, entry.file_type().is_dir(), entry.depth()) {
                 return false;
             }
             // Playback refuses files outside the folder.
@@ -141,7 +150,7 @@ pub fn walk(folder: &LibraryFolder, is_cancelled: impl Fn() -> bool) -> FolderCo
             }
         };
         let size_bytes = metadata.len();
-        if size_bytes == 0 || (size_bytes < MAX_SAMPLE_BYTES && is_sample(entry.path())) {
+        if size_bytes == 0 || is_sample(entry.path(), size_bytes) {
             continue;
         }
         let Some(path) = relative(&root, entry.path()) else {
@@ -155,7 +164,7 @@ pub fn walk(folder: &LibraryFolder, is_cancelled: impl Fn() -> bool) -> FolderCo
         }
         content.files.push(FoundFile {
             path,
-            absolute: entry.into_path(),
+            source: FileSource::Local(entry.into_path()),
             size_bytes,
             modified_at: DateTime::<Utc>::from(modified).trunc_subsecs(6),
         });
@@ -214,14 +223,15 @@ fn is_unsettled(modified: SystemTime) -> bool {
     }
 }
 
-fn is_skipped(entry: &DirEntry) -> bool {
-    let name = entry.file_name().to_string_lossy().to_lowercase();
+/// `depth` is 1 for what lies directly in the folder.
+pub fn is_skipped(name: &str, is_folder: bool, depth: usize) -> bool {
+    let name = name.to_lowercase();
     if name.starts_with('.') {
         return true;
     }
-    if entry.file_type().is_dir() {
+    if is_folder {
         return SKIPPED_FOLDERS.contains(&name.as_str())
-            || (entry.depth() > 1 && SKIPPED_SUBFOLDERS.contains(&name.as_str()))
+            || (depth > 1 && SKIPPED_SUBFOLDERS.contains(&name.as_str()))
             || UNFINISHED_PREFIXES.iter().any(|p| name.starts_with(p));
     }
     // Partial downloads end in ".part", ".!qB" or ".crdownload" and are no video either.
@@ -237,9 +247,11 @@ fn is_skipped(entry: &DirEntry) -> bool {
             .is_some_and(|s| EXTRA.is_match(s))
 }
 
-fn is_sample(path: &Path) -> bool {
-    path.file_stem()
-        .is_some_and(|stem| SAMPLE.is_match(&stem.to_string_lossy()))
+pub fn is_sample(path: &Path, size_bytes: u64) -> bool {
+    size_bytes < MAX_SAMPLE_BYTES
+        && path
+            .file_stem()
+            .is_some_and(|stem| SAMPLE.is_match(&stem.to_string_lossy()))
 }
 
 fn relative(root: &Path, path: &Path) -> Option<String> {

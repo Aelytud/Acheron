@@ -8,7 +8,7 @@ media the same way.
 - Start page with continue watching, watchlist, library and catalogs; search over all of them.
 - Sources come from an [AIOStreams](https://github.com/Viren070/AIOStreams) instance, which keeps
   the accounts, filters and sorting.
-- Downloaded media in mounted folders is a library: matched to titles, listed first when a title is
+- Media in mounted folders and in a Seafile library is a library: matched to titles, listed first when a title is
   played, never changed.
 - Playback in the browser: files are passed on unchanged where possible, otherwise repackaged or
   converted with ffmpeg. Audio tracks, subtitles, chapters, next episode.

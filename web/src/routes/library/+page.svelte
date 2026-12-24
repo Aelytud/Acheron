@@ -106,7 +106,7 @@
   {#if all.length > 0}
     <EmptyState align="start" title="No file matches" description="Change the filter or the search text." />
   {:else}
-    <EmptyState align="start" title="No files yet" description="Scan the folders after adding films or series to them." />
+    <EmptyState align="start" title="No files yet" description="Scan the library after adding films or series to it." />
   {/if}
 {/snippet}
 
@@ -117,14 +117,14 @@
       {#if scan.data}<ScanLine scan={scan.data} />{:else if scan.error}<p class="quiet">The state of the scan is not known: {scan.error}</p>{/if}
     </div>
     {#if mayManage && instance.data?.libraryConfigured !== false}
-      <Button icon="refresh" loading={starting || scan.data?.running} onclick={() => void start()}>Scan folders</Button>
+      <Button icon="refresh" loading={starting || scan.data?.running} onclick={() => void start()}>Scan library</Button>
     {/if}
   </header>
 
   {#if !mayRead}
     <EmptyState align="start" title="You cannot see the library" description="Your access group does not include it. Ask whoever runs this server." />
   {:else if instance.data?.libraryConfigured === false}
-    <EmptyState align="start" title="No library folders are set up" description="Add folders with downloaded films and series to the configuration of the server, then scan them here." />
+    <EmptyState align="start" title="No library is set up" description="Add folders or a Seafile library with films and series to the configuration of the server, then scan them here." />
   {:else if files.error && !files.data}
     <ErrorState title="Could not load the library" description={files.error} onretry={() => void load()} />
   {:else}

@@ -1,4 +1,4 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -7,6 +7,7 @@ use acheron_core::config::{LibraryConfig, LibraryFolder};
 use acheron_core::media::{
     FileMatch, LOCAL_PREFIX, LibraryFile, MediaKind, ScanStatus, TitleDetail,
 };
+use acheron_core::playback::PlaybackInput;
 use acheron_core::ports::{Library, Metadata, Player, Store};
 use acheron_core::{CoreError, CoreResult};
 use async_trait::async_trait;
@@ -18,6 +19,8 @@ use uuid::Uuid;
 use crate::matching::{find_matches, set_title};
 use crate::plan::planned;
 use crate::scan::{describe, scan};
+use crate::seafile::Seafile;
+use crate::walk::FileSource;
 
 /// Long enough for a file that was just copied to count as finished.
 const FOLLOW_UP_DELAY: Duration = Duration::from_secs(90);
@@ -27,7 +30,7 @@ const MAX_FOLLOW_UP_DELAY: Duration = Duration::from_secs(3600);
 /// A disk that is away for repair or during a holiday should not cost the matches.
 const GRACE_PERIOD: Duration = Duration::from_hours(14 * 24);
 
-/// The library of the configured folders. Cheap to clone.
+/// The library of the configured folders and of Seafile. Cheap to clone.
 #[derive(Clone)]
 pub struct LibraryService {
     inner: Arc<Inner>,
@@ -44,6 +47,7 @@ struct Timing {
 
 pub(crate) struct Inner {
     pub folders: Vec<LibraryFolder>,
+    pub seafile: Option<Seafile>,
     interval: Duration,
     pub store: Arc<dyn Store>,
     pub metadata: Arc<dyn Metadata>,
@@ -59,6 +63,7 @@ pub(crate) struct Inner {
 impl LibraryService {
     pub fn new(
         config: &LibraryConfig,
+        seafile: Option<Seafile>,
         store: Arc<dyn Store>,
         metadata: Arc<dyn Metadata>,
         player: Arc<dyn Player>,
@@ -66,6 +71,7 @@ impl LibraryService {
         Self {
             inner: Arc::new(Inner {
                 folders: config.folders.clone(),
+                seafile,
                 interval: Duration::from_secs(config.scan_interval_minutes.saturating_mul(60)),
                 store,
                 metadata,
@@ -124,6 +130,20 @@ impl Drop for RunningScan<'_> {
 }
 
 impl Inner {
+    fn is_configured(&self) -> bool {
+        !self.folders.is_empty() || self.seafile.is_some()
+    }
+
+    pub async fn input(&self, source: &FileSource) -> CoreResult<PlaybackInput> {
+        match (source, &self.seafile) {
+            (FileSource::Local(path), _) => Ok(PlaybackInput::File(path.clone())),
+            (FileSource::Seafile(path), Some(seafile)) => seafile.input(path).await,
+            (FileSource::Seafile(path), None) => {
+                Err(CoreError::NotFound(format!("File \"{path}\"")))
+            }
+        }
+    }
+
     fn status(&self) -> MutexGuard<'_, ScanStatus> {
         self.status.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -149,7 +169,7 @@ impl Inner {
     }
 
     async fn scan_regularly(&self, timing: Timing) {
-        if self.folders.is_empty() || self.interval.is_zero() {
+        if !self.is_configured() || self.interval.is_zero() {
             return std::future::pending().await;
         }
         loop {
@@ -333,14 +353,12 @@ fn is_plausible(title: &TitleDetail, season: u32, episode: u32) -> bool {
 #[async_trait]
 impl Library for LibraryService {
     fn is_configured(&self) -> bool {
-        !self.inner.folders.is_empty()
+        self.inner.is_configured()
     }
 
     async fn start_scan(&self) -> CoreResult<()> {
         if !self.is_configured() {
-            return Err(CoreError::Unavailable(
-                "No library folders are configured".into(),
-            ));
+            return Err(CoreError::Unavailable("No library is configured".into()));
         }
         if !self.inner.begin() {
             return Err(CoreError::Conflict("A scan is already running".into()));
@@ -401,7 +419,15 @@ impl Library for LibraryService {
         Ok(file)
     }
 
-    async fn resolve(&self, file: &LibraryFile) -> CoreResult<PathBuf> {
+    async fn resolve(&self, file: &LibraryFile) -> CoreResult<PlaybackInput> {
+        if let Some(seafile) = self
+            .inner
+            .seafile
+            .as_ref()
+            .filter(|s| s.name == file.folder)
+        {
+            return seafile.input(&file.path).await;
+        }
         let folder = self
             .inner
             .folders
@@ -426,7 +452,7 @@ impl Library for LibraryService {
         if !path.starts_with(&root) || !is_file {
             return Err(not_found());
         }
-        Ok(path)
+        Ok(PlaybackInput::File(path))
     }
 }
 

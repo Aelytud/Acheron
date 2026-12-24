@@ -6,6 +6,7 @@
 )]
 
 mod fakes;
+mod seafile;
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
@@ -14,6 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use acheron_core::CoreError;
 use acheron_core::media::{FileMatch, LibraryFile, MediaKind};
+use acheron_core::playback::PlaybackInput;
 use acheron_core::ports::{Library as _, Store as _};
 use tokio::sync::oneshot;
 
@@ -433,7 +435,7 @@ async fn resolve_stays_inside_the_folder() {
         let library = f.library.clone();
         async move { library.resolve(&file).await }
     };
-    let expected = f.path("Movies/a.mkv").canonicalize().unwrap();
+    let expected = PlaybackInput::File(f.path("Movies/a.mkv").canonicalize().unwrap());
     assert_eq!(resolve("Movies", "a.mkv").await.unwrap(), expected);
     assert_eq!(resolve("Movies", "inside.mkv").await.unwrap(), expected);
     let absolute = f.path("secret/s.mkv");

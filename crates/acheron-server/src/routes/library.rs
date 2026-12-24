@@ -81,7 +81,7 @@ pub async fn scan_status(
 pub async fn start_scan(viewer: Viewer, State(state): State<AppState>) -> AppResult<StatusCode> {
     viewer.require(LIBRARY_MANAGE)?;
     if !state.library.is_configured() {
-        return Err(ApiError::unavailable("No library folders are set up").into());
+        return Err(ApiError::unavailable("No library is set up").into());
     }
     state.library.start_scan().await?;
     Ok(StatusCode::ACCEPTED)

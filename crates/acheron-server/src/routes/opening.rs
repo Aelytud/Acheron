@@ -98,12 +98,10 @@ impl Opening<'_> {
     async fn open(&self, source: &Source, until: Instant) -> CoreResult<SessionInfo> {
         let input = match &source.location {
             Location::Input(input) => input.clone(),
-            Location::File(file) => {
-                PlaybackInput::File(self.state.library.resolve(file).await.map_err(|err| {
-                    tracing::warn!(file = %file.id, error = %err, "library file not available");
-                    CoreError::Upstream("The file is not available on the server".to_owned())
-                })?)
-            }
+            Location::File(file) => self.state.library.resolve(file).await.map_err(|err| {
+                tracing::warn!(file = %file.id, error = %err, "library file not available");
+                CoreError::Upstream("The file is not available on the server".to_owned())
+            })?,
         };
         let request = PlaybackRequest {
             owner: self.viewer.id().to_owned(),

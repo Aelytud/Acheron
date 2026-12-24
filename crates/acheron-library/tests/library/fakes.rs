@@ -135,8 +135,9 @@ impl Default for FakePlayer {
 #[async_trait]
 impl Player for FakePlayer {
     async fn probe(&self, input: &PlaybackInput) -> CoreResult<MediaFacts> {
-        let PlaybackInput::File(path) = input else {
-            panic!("the library only has files");
+        let path = match input {
+            PlaybackInput::File(path) => path.clone(),
+            PlaybackInput::Remote { url, .. } => PathBuf::from(url.path()),
         };
         self.probed.lock().unwrap().push(path.clone());
         let running = self.running.fetch_add(1, Ordering::SeqCst) + 1;
@@ -188,7 +189,7 @@ pub struct Fixture {
     pub metadata: Arc<FakeMetadata>,
     pub player: Arc<FakePlayer>,
     pub library: LibraryService,
-    config: LibraryConfig,
+    pub config: LibraryConfig,
 }
 
 impl Fixture {
@@ -214,7 +215,13 @@ impl Fixture {
         let store = Arc::new(MemoryStore::new());
         let metadata = Arc::new(FakeMetadata::default());
         let player = Arc::new(FakePlayer::default());
-        let library = LibraryService::new(&config, store.clone(), metadata.clone(), player.clone());
+        let library = LibraryService::new(
+            &config,
+            None,
+            store.clone(),
+            metadata.clone(),
+            player.clone(),
+        );
         Self {
             dir,
             store,
@@ -229,6 +236,7 @@ impl Fixture {
     pub fn restarted(&self) -> LibraryService {
         LibraryService::new(
             &self.config,
+            None,
             self.store.clone(),
             self.metadata.clone(),
             self.player.clone(),

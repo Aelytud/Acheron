@@ -23,6 +23,7 @@ pub struct Config {
     pub aiostreams: AioStreamsConfig,
     pub metadata: MetadataConfig,
     pub library: LibraryConfig,
+    pub seafile: SeafileConfig,
     pub playback: PlaybackConfig,
 }
 
@@ -37,6 +38,7 @@ impl Default for Config {
             aiostreams: AioStreamsConfig::default(),
             metadata: MetadataConfig::default(),
             library: LibraryConfig::default(),
+            seafile: SeafileConfig::default(),
             playback: PlaybackConfig::default(),
         }
     }
@@ -124,6 +126,29 @@ pub struct LibraryFolder {
     /// Name shown in the app.
     pub name: String,
     pub path: PathBuf,
+}
+
+/// A Seafile library with media, part of the library like a folder.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct SeafileConfig {
+    /// Base URL of Seafile 13 or newer, e.g. `http://seafile.seafile.svc`.
+    pub url: Option<Url>,
+    /// Read-only API token of one library that is not encrypted. Secret:
+    /// `ACHERON_SEAFILE__TOKEN`.
+    pub token: String,
+    /// Name shown in the app.
+    pub name: String,
+}
+
+impl Default for SeafileConfig {
+    fn default() -> Self {
+        Self {
+            url: None,
+            token: String::new(),
+            name: "Seafile".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -233,6 +258,21 @@ impl kronos_config::AppConfig for Config {
                 names.len() == folders.len(),
                 "folders",
                 "names must be unique",
+            );
+        });
+        v.section("seafile", |v| {
+            let Some(url) = &self.seafile.url else { return };
+            v.check(http(url), "url", "must be an http(s) URL");
+            v.check(
+                !self.seafile.token.is_empty(),
+                "token",
+                "required when url is set (ACHERON_SEAFILE__TOKEN)",
+            );
+            let name = self.seafile.name.trim();
+            v.check(
+                !name.is_empty() && self.library.folders.iter().all(|f| f.name.trim() != name),
+                "name",
+                "must not be empty or the name of a folder",
             );
         });
         v.section("playback", |v| {

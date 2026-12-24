@@ -90,7 +90,7 @@
       {/if}
     {:else}
       {#if !hero}
-        <EmptyState title="Nothing to show yet" description="No catalog answered and the library is empty. Whoever runs this server can check the metadata addons and the library folders.">
+        <EmptyState title="Nothing to show yet" description="No catalog answered and the library is empty. Whoever runs this server can check the metadata addons and the library.">
           {#snippet action()}<Button icon="refresh" loading={home.busy} onclick={() => void loadHome()}>Look again</Button>{/snippet}
         </EmptyState>
       {/if}

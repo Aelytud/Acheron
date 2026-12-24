@@ -6,7 +6,7 @@ use acheron_core::Config;
 use acheron_core::access::{CATALOG, DEFAULT_ACCESS};
 use acheron_core::ports::{Library, Metadata, Player, Store, StreamSource};
 use acheron_db::{MIGRATIONS, MemoryStore, PostgresRbacStore, PostgresStore};
-use acheron_library::LibraryService;
+use acheron_library::{LibraryService, Seafile};
 use acheron_playback::FfmpegPlayer;
 use acheron_server::{AppState, Sessions, SourceCheck, StoreTokenVerifier};
 use acheron_sources::{AioStreams, StremioMetadata, http_client};
@@ -46,6 +46,7 @@ pub async fn serve(source: Source) -> anyhow::Result<()> {
     )?);
     let library = LibraryService::new(
         &cfg.library,
+        Seafile::new(&cfg.seafile)?,
         Arc::clone(&store),
         Arc::clone(&metadata),
         Arc::clone(&player),

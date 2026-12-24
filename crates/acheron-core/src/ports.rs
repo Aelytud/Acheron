@@ -91,8 +91,9 @@ pub trait Library: Send + Sync {
     async fn status(&self) -> ScanStatus;
     /// Sets the match by hand and locks it.
     async fn set_match(&self, file: Uuid, new: FileMatch) -> CoreResult<LibraryFile>;
-    /// Absolute path, guaranteed to be inside the folder even with symlinks.
-    async fn resolve(&self, file: &LibraryFile) -> CoreResult<std::path::PathBuf>;
+    /// Where the file is played from. A path is guaranteed to be inside the folder even with
+    /// symlinks.
+    async fn resolve(&self, file: &LibraryFile) -> CoreResult<PlaybackInput>;
 }
 
 #[async_trait]

@@ -129,6 +129,14 @@
         "group_prefix": "grp-acheron-"
       }
     },
+    "seafile": {
+      "$ref": "#/$defs/SeafileConfig",
+      "default": {
+        "name": "Seafile",
+        "token": "",
+        "url": null
+      }
+    },
     "server": {
       "$ref": "#/$defs/ServerConfig",
       "default": {
@@ -761,6 +769,32 @@
           "description": "Prefix used to auto-discover Authentik groups belonging to this service (e.g. `grp-halcyon-`).",
           "type": "string",
           "default": "grp-app-"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SeafileConfig": {
+      "description": "A Seafile library with media, part of the library like a folder.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Name shown in the app.",
+          "type": "string",
+          "default": "Seafile"
+        },
+        "token": {
+          "description": "Read-only API token of one library that is not encrypted. Secret:\n`ACHERON_SEAFILE__TOKEN`.",
+          "type": "string",
+          "default": ""
+        },
+        "url": {
+          "description": "Base URL of Seafile 13 or newer, e.g. `http://seafile.seafile.svc`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri",
+          "default": null
         }
       },
       "additionalProperties": false
