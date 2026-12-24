@@ -6,6 +6,7 @@ use acheron_core::media::{LOCAL_PREFIX, LibraryFile, MediaKind, TitleDetail};
 use kronos_http::{ApiError, ApiResult};
 
 use crate::access::Viewer;
+use crate::domain::extras::apply_to_detail;
 use crate::domain::library;
 use crate::error::AppResult;
 use crate::state::AppState;
@@ -50,8 +51,22 @@ pub async fn files(state: &AppState, viewer: &Viewer, id: &str) -> AppResult<Vec
     Ok(state.store.title_files(id).await?)
 }
 
-/// Title data of the addons, or made of the files if there is none.
+/// Title data with what people added to a title of the library.
 pub async fn detail(
+    state: &AppState,
+    kind: MediaKind,
+    id: &str,
+    files: &[LibraryFile],
+) -> Result<TitleDetail, CoreError> {
+    let mut detail = original(state, kind, id, files).await?;
+    if !files.is_empty() {
+        apply_to_detail(&mut detail, &state.store.title_extra(id).await?);
+    }
+    Ok(detail)
+}
+
+/// Title data of the addons, or made of the files if there is none.
+pub async fn original(
     state: &AppState,
     kind: MediaKind,
     id: &str,

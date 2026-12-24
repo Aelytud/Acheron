@@ -664,7 +664,7 @@
     padding: var(--space-6);
     border-radius: var(--radius-lg);
     background: var(--bg-100);
-    box-shadow: 0 0 0 1px var(--line-strong);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
   }
   .problem h2 {
     margin: 0 0 var(--space-2);
@@ -758,7 +758,7 @@
     padding: var(--space-3);
     border-radius: var(--radius-lg);
     background: var(--bg-100);
-    box-shadow: 0 0 0 1px var(--line-strong);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
     /* 12px card, 12px inset: the picture keeps the small radius. */
   }
   .next img {
@@ -803,7 +803,7 @@
     padding: var(--space-2);
     border-radius: var(--radius-lg);
     background: var(--bg-100);
-    box-shadow: 0 0 0 1px var(--line-strong);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
   }
   .panel.is-narrow {
     display: block;

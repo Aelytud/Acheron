@@ -48,6 +48,80 @@ pub struct TitleSummary {
     pub year: Option<String>,
     pub rating: Option<f32>,
     pub genres: Vec<String>,
+    /// For the recommendations only, never sent to the browser.
+    #[serde(skip)]
+    pub traits: Traits,
+}
+
+/// What a catalog says about a title beyond the poster.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Traits {
+    pub cast: Vec<String>,
+    pub directors: Vec<String>,
+    pub countries: Vec<String>,
+    pub minutes: Option<u16>,
+}
+
+/// What a person wrote about a title of the library. Empty fields leave the original.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct TitleEdit {
+    pub name: Option<String>,
+    pub year: Option<String>,
+    pub description: Option<String>,
+    pub rating: Option<f32>,
+    pub runtime: Option<String>,
+    pub country: Option<String>,
+    pub genres: Vec<String>,
+    pub cast: Vec<String>,
+    pub directors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageSlot {
+    Poster,
+    Background,
+}
+
+impl ImageSlot {
+    pub const ALL: [Self; 2] = [Self::Poster, Self::Background];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Poster => "poster",
+            Self::Background => "background",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|slot| slot.as_str() == s)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleImage {
+    pub content_type: String,
+    pub bytes: Vec<u8>,
+    /// Taken by a scan, not chosen by a person.
+    pub automatic: bool,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// A stored picture without its bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageInfo {
+    pub slot: ImageSlot,
+    pub automatic: bool,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Everything stored about one title besides its files.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TitleExtra {
+    pub title_id: String,
+    pub edit: TitleEdit,
+    pub images: Vec<ImageInfo>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -10,6 +10,7 @@
   import EpisodeList from '$lib/components/EpisodeList.svelte';
   import SourceList from '$lib/components/SourceList.svelte';
   import StaleNote from '$lib/components/StaleNote.svelte';
+  import TitleEditor from '$lib/components/TitleEditor.svelte';
   import TitleHead from '$lib/components/TitleHead.svelte';
   import { episodeCode, episodeLine } from '$lib/format.js';
   import { kindParam, watchHref } from '$lib/links.js';
@@ -81,6 +82,24 @@
 
   const movieWatched = $derived(kind === 'movie' && (title?.progress.some((p) => p.watched) ?? false));
 
+  let savingOpinion = $state(false);
+  /** A second press takes it back. */
+  async function say(liked: boolean): Promise<void> {
+    if (!title) return;
+    const opinion = title.opinion === liked ? null : liked;
+    savingOpinion = true;
+    try {
+      await personalApi.setOpinion(kind, id, opinion);
+      if (res.data) res.data = { ...res.data, opinion };
+    } catch (err) {
+      pushToast({ title: 'Could not save your opinion', description: errorMessage(err), tone: 'danger' });
+    } finally {
+      savingOpinion = false;
+    }
+  }
+
+  let editing = $state(false);
+
   /* ---------- sources ---------- */
 
   let sourcesFor = $state<string | null>(null);
@@ -137,10 +156,19 @@
         {#if !isLocal}
           <Button icon={title.inWatchlist ? 'check' : 'plus'} loading={savingList} aria-pressed={title.inWatchlist} onclick={() => void toggleList()}>My list</Button>
         {/if}
+      </div>
+      <div class="acts is-quiet">
         {#if kind === 'movie' && !upcoming}
           <Button variant="ghost" icon={movieWatched ? 'check-circle' : 'check'} aria-pressed={movieWatched} loading={saving.has(id)} onclick={() => void setWatched([id], !movieWatched)}>
             {movieWatched ? 'Watched' : 'Mark as watched'}
           </Button>
+        {/if}
+        {#if !isLocal}
+          <Button variant="ghost" icon={title.opinion === true ? 'check' : 'star'} aria-pressed={title.opinion === true} disabled={savingOpinion} tooltip="Shows more like this on your start page" onclick={() => void say(true)}>{title.opinion === true ? 'Liked' : 'Like'}</Button>
+          <Button variant="ghost" icon={title.opinion === false ? 'check' : 'eye-off'} aria-pressed={title.opinion === false} disabled={savingOpinion} tooltip="Keeps it and similar titles off your start page" onclick={() => void say(false)}>Not for me</Button>
+        {/if}
+        {#if title.editable}
+          <Button variant="ghost" icon="pencil" onclick={() => (editing = true)}>Edit</Button>
         {/if}
         {#if title.trailer}
           <Button variant="ghost" icon="external-link" href="https://www.youtube.com/watch?v={encodeURIComponent(title.trailer)}" {...newTab} tooltip="Opens YouTube">Trailer</Button>
@@ -179,6 +207,10 @@
   {/if}
 </Drawer>
 
+{#if editing && title}
+  <TitleEditor {kind} {id} onclose={() => (editing = false)} onchanged={() => void load()} />
+{/if}
+
 <style>
   .page {
     padding-top: var(--space-4);
@@ -198,6 +230,11 @@
     align-items: center;
     gap: var(--space-2);
     margin-top: var(--space-5);
+  }
+  /* The words of the quiet buttons line up with the text above, not their boxes. */
+  .acts.is-quiet {
+    gap: 0;
+    margin: var(--space-2) 0 0 calc(-1 * var(--space-3));
   }
   .below {
     padding: var(--space-8) var(--s-gutter) 0;

@@ -1,3 +1,4 @@
+use acheron_core::CoreError;
 use acheron_core::media::{CatalogInfo, CatalogPage, CatalogQuery, TitleSummary};
 use axum::extract::State;
 use kronos_http::{ApiError, Json, Path, Query};
@@ -5,6 +6,7 @@ use serde::Deserialize;
 
 use super::Items;
 use crate::access::Viewer;
+use crate::domain::extras::Extras;
 use crate::domain::library;
 use crate::error::AppResult;
 use crate::state::AppState;
@@ -63,13 +65,19 @@ pub async fn search(
     }
     let owned = async {
         if viewer.reads_library() {
-            state.store.library_files().await
+            let mut files = state.store.library_files().await?;
+            let extras = Extras::new(state.store.title_extras().await?);
+            // Under its new name, and with its picture.
+            extras.apply_to_files(&mut files);
+            let mut owned = library::search(&files, q);
+            extras.apply(&mut owned);
+            Ok(owned)
         } else {
-            Ok(Vec::new())
+            Ok::<_, CoreError>(Vec::new())
         }
     };
-    let (files, found) = tokio::join!(owned, state.metadata.search(q));
-    let owned = library::search(&files?, q);
+    let (owned, found) = tokio::join!(owned, state.metadata.search(q));
+    let owned = owned?;
     let mut found = match found {
         Ok(found) => found,
         Err(err) if owned.is_empty() => return Err(err.into()),

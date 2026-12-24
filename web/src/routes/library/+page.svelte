@@ -7,6 +7,7 @@
   import { systemApi } from '$lib/api/system.js';
   import MatchDialog from '$lib/components/MatchDialog.svelte';
   import ScanLine from '$lib/components/ScanLine.svelte';
+  import TitleEditor from '$lib/components/TitleEditor.svelte';
   import StaleNote from '$lib/components/StaleNote.svelte';
   import { clock, episodeCode, fileSize, languageName } from '$lib/format.js';
   import { titleHref, watchHref } from '$lib/links.js';
@@ -71,6 +72,8 @@
   const idOf = (f: LibraryFile): string => f.titleId ?? `local:${f.id}`;
   let matching = $state<LibraryFile | null>(null);
 
+  let editing = $state<LibraryFile | null>(null);
+
   function saved(file: LibraryFile): void {
     files.data = all.map((f) => (f.id === file.id ? file : f));
     matching = null;
@@ -99,7 +102,8 @@
 {#snippet actions(f: LibraryFile)}
   <div class="acts">
     {#if f.kind === 'movie' || !f.titleId}<Button variant="ghost" size="sm" icon="play" label="Play {f.titleName ?? f.parsedName}" tooltip="Play" href={watchHref(f.kind, idOf(f))} />{/if}
-    {#if mayManage}<Button variant="ghost" size="sm" icon="pencil" label="Change the match of {f.path}" tooltip="Change match" onclick={() => (matching = f)} />{/if}
+    {#if mayManage}<Button variant="ghost" size="sm" icon="link" label="Change the match of {f.path}" tooltip="Change match" onclick={() => (matching = f)} />
+      <Button variant="ghost" size="sm" icon="pencil" label="Edit {f.titleName ?? f.parsedName}" tooltip="Edit details and pictures" onclick={() => (editing = f)} />{/if}
   </div>
 {/snippet}
 {#snippet empty()}
@@ -143,6 +147,10 @@
 
 {#if matching}
   {#key matching.id}<MatchDialog file={matching} onclose={() => (matching = null)} onsaved={saved} />{/key}
+{/if}
+
+{#if editing}
+  <TitleEditor kind={editing.kind} id={idOf(editing)} onclose={() => (editing = null)} onchanged={() => void load()} />
 {/if}
 
 <style>

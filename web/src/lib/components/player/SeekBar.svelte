@@ -141,7 +141,7 @@
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-sm);
     background: var(--bg-100);
-    box-shadow: 0 0 0 1px var(--line-strong);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
     font-size: 13px;
     line-height: 18px;
     font-variant-numeric: tabular-nums;

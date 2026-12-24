@@ -1,10 +1,12 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use acheron_core::media::{LibraryFile, TitleSummary};
+use acheron_core::media::{
+    ImageInfo, ImageSlot, LibraryFile, TitleEdit, TitleExtra, TitleImage, TitleSummary,
+};
 use acheron_core::ports::Store;
-use acheron_core::user::{ApiToken, Preferences, Progress, WatchlistEntry};
+use acheron_core::user::{ApiToken, Opinion, Preferences, Progress, WatchlistEntry};
 use acheron_core::{CoreError, CoreResult};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -23,6 +25,8 @@ struct State {
     users: HashMap<String, User>,
     files: BTreeMap<Uuid, LibraryFile>,
     tokens: Vec<StoredToken>,
+    edits: BTreeMap<String, TitleEdit>,
+    images: BTreeMap<(String, ImageSlot), TitleImage>,
 }
 
 #[derive(Default)]
@@ -33,6 +37,7 @@ struct User {
     hidden: HashMap<String, DateTime<Utc>>,
     watchlist: BTreeMap<String, WatchlistEntry>,
     preferences: Option<Preferences>,
+    opinions: BTreeMap<String, Opinion>,
 }
 
 struct StoredToken {
@@ -40,6 +45,26 @@ struct StoredToken {
     hash: String,
     principal: serde_json::Value,
     token: ApiToken,
+}
+
+impl State {
+    fn extra(&self, title_id: &str) -> TitleExtra {
+        TitleExtra {
+            title_id: title_id.to_owned(),
+            edit: self.edits.get(title_id).cloned().unwrap_or_default(),
+            images: ImageSlot::ALL
+                .into_iter()
+                .filter_map(|slot| {
+                    let image = self.images.get(&(title_id.to_owned(), slot))?;
+                    Some(ImageInfo {
+                        slot,
+                        automatic: image.automatic,
+                        updated_at: image.updated_at,
+                    })
+                })
+                .collect(),
+        }
+    }
 }
 
 impl MemoryStore {
@@ -277,7 +302,104 @@ impl Store for MemoryStore {
     }
 
     async fn remove_library_files(&self, ids: &[Uuid]) -> CoreResult<()> {
-        self.state().files.retain(|id, _| !ids.contains(id));
+        let mut state = self.state();
+        state.files.retain(|id, _| !ids.contains(id));
+        let is_gone = |title: &str| local_file_id(title).is_some_and(|id| ids.contains(&id));
+        state.edits.retain(|title, _| !is_gone(title));
+        state.images.retain(|(title, _), _| !is_gone(title));
+        Ok(())
+    }
+
+    async fn title_extras(&self) -> CoreResult<Vec<TitleExtra>> {
+        let state = self.state();
+        let ids: BTreeSet<&String> = state
+            .edits
+            .keys()
+            .chain(state.images.keys().map(|(id, _)| id))
+            .collect();
+        Ok(ids.into_iter().map(|id| state.extra(id)).collect())
+    }
+
+    async fn title_extra(&self, title_id: &str) -> CoreResult<TitleExtra> {
+        Ok(self.state().extra(title_id))
+    }
+
+    async fn save_title_edit(&self, title_id: &str, edit: &TitleEdit) -> CoreResult<()> {
+        let mut state = self.state();
+        if *edit == TitleEdit::default() {
+            state.edits.remove(title_id);
+        } else {
+            state.edits.insert(title_id.to_owned(), edit.clone());
+        }
+        Ok(())
+    }
+
+    async fn title_image(&self, title_id: &str, slot: ImageSlot) -> CoreResult<TitleImage> {
+        self.state()
+            .images
+            .get(&(title_id.to_owned(), slot))
+            .cloned()
+            .ok_or_else(|| CoreError::NotFound("Picture".into()))
+    }
+
+    async fn save_title_image(
+        &self,
+        title_id: &str,
+        slot: ImageSlot,
+        image: &TitleImage,
+    ) -> CoreResult<()> {
+        let mut state = self.state();
+        let key = (title_id.to_owned(), slot);
+        if image.automatic && state.images.get(&key).is_some_and(|i| !i.automatic) {
+            return Ok(());
+        }
+        let updated_at = micros(image.updated_at);
+        state.images.insert(
+            key,
+            TitleImage {
+                updated_at,
+                ..image.clone()
+            },
+        );
+        Ok(())
+    }
+
+    async fn remove_title_image(&self, title_id: &str, slot: ImageSlot) -> CoreResult<()> {
+        self.state().images.remove(&(title_id.to_owned(), slot));
+        Ok(())
+    }
+
+    async fn opinions(&self, user: &str) -> CoreResult<Vec<Opinion>> {
+        let mut opinions: Vec<Opinion> = self
+            .state()
+            .users
+            .get(user)
+            .map_or_default(|u| u.opinions.values().cloned().collect());
+        opinions.sort_by_key(|o| Reverse(o.updated_at));
+        Ok(opinions)
+    }
+
+    async fn save_opinion(&self, user: &str, opinion: &Opinion) -> CoreResult<()> {
+        let updated_at = micros(opinion.updated_at);
+        self.state()
+            .users
+            .entry(user.to_owned())
+            .or_default()
+            .opinions
+            .insert(
+                opinion.title_id.clone(),
+                Opinion {
+                    updated_at,
+                    ..opinion.clone()
+                },
+            );
+        Ok(())
+    }
+
+    async fn remove_opinion(&self, user: &str, title_id: &str) -> CoreResult<()> {
+        if let Some(user) = self.state().users.get_mut(user) {
+            user.opinions.remove(title_id);
+        }
         Ok(())
     }
 

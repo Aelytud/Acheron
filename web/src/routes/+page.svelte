@@ -8,6 +8,7 @@
   import PosterCard from '$lib/components/PosterCard.svelte';
   import ProgressCard from '$lib/components/ProgressCard.svelte';
   import StaleNote from '$lib/components/StaleNote.svelte';
+  import { isRecommended, rowHref } from '$lib/links.js';
   import { catalogs, home, loadCatalogs, loadHome } from '$lib/state/browse.svelte.js';
   import type { HomeRow, Progress, TitleSummary } from '$lib/types/media.js';
 
@@ -30,6 +31,7 @@
   function moreHref(row: HomeRow): string | undefined {
     if (row.id === 'watchlist') return '/list';
     if (row.id === 'continue') return '/history';
+    if (isRecommended(row.id)) return rowHref(row.id);
     const kind = catalogs.data?.find((c) => c.id === row.catalogId)?.kind;
     if (!row.catalogId || !kind) return undefined;
     return `/${kind === 'movie' ? 'movies' : 'series'}?catalog=${encodeURIComponent(row.catalogId)}`;
@@ -72,7 +74,7 @@
           {#snippet card(entry)}<ProgressCard {entry} onremove={(e) => void remove(e)} />{/snippet}
         </MediaRow>
       {:else}
-        <MediaRow title={row.title} items={row.items} key={(t) => `${t.kind}/${t.id}`} moreHref={moreHref(row)}>
+        <MediaRow title={row.title} note={row.note} items={row.items} key={(t) => `${t.kind}/${t.id}`} moreHref={moreHref(row)}>
           {#snippet card(title)}<PosterCard {title} />{/snippet}
         </MediaRow>
       {/if}

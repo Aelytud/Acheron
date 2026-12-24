@@ -1,4 +1,4 @@
-import type { MediaKind } from './media.js';
+import type { MediaKind, TitleDetail } from './media.js';
 
 export interface LibraryFile {
   id: string;
@@ -49,4 +49,36 @@ export interface FileMatch {
   episode: number | null;
   /** Undoes a match set by hand: matched by the file name again, the other fields are ignored. */
   automatic?: boolean;
+}
+
+/** What a person changed about a title; null and empty keep the original. */
+export interface TitleEdit {
+  name: string | null;
+  year: string | null;
+  description: string | null;
+  rating: number | null;
+  runtime: string | null;
+  country: string | null;
+  genres: string[];
+  cast: string[];
+  directors: string[];
+}
+
+export type ImageSlot = 'poster' | 'background';
+/** `automatic`: taken out of the video by a scan. */
+export type PictureState = 'original' | 'automatic' | 'chosen';
+
+export interface TitleFile {
+  id: string;
+  name: string;
+  durationSecs: number | null;
+}
+
+export interface LibraryTitle {
+  /** Without the edit. */
+  original: TitleDetail;
+  edit: TitleEdit;
+  poster: PictureState;
+  background: PictureState;
+  files: TitleFile[];
 }

@@ -8,6 +8,7 @@ mod body;
 mod decision;
 mod direct;
 mod fmp4;
+mod frame;
 mod hls;
 mod language;
 mod player;

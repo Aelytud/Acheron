@@ -36,7 +36,7 @@ const TYPES: &[(&str, &str)] = &[
     ("RowStyle", "poster | progress"),
     (
         "HomeRow",
-        "id: string, title: string, style: RowStyle, catalogId: string?, items: TitleSummary[], \
+        "id: string, title: string, note: string?, style: RowStyle, catalogId: string?, items: TitleSummary[], \
          progress: Progress[]",
     ),
     (
@@ -59,8 +59,30 @@ const TYPES: &[(&str, &str)] = &[
         "TitlePage",
         "...TitleSummary, runtime: string?, cast: string[], directors: string[], \
          country: string?, trailer: string?, episodes: Episode[], inWatchlist: bool, \
-         progress: Progress[], next: NextUp?, libraryVideoIds: string[]",
+         progress: Progress[], next: NextUp?, libraryVideoIds: string[], opinion: bool?, \
+         editable: bool",
     ),
+    ("Opinion", "liked: bool?"),
+    ("ImageSlot", "poster | background"),
+    ("PictureState", "original | automatic | chosen"),
+    (
+        "TitleEdit",
+        "name?: string?, year?: string?, description?: string?, rating?: number?, \
+         runtime?: string?, country?: string?, genres?: string[], cast?: string[], \
+         directors?: string[]",
+    ),
+    (
+        "TitleDetail",
+        "...TitleSummary, runtime: string?, cast: string[], directors: string[], \
+         country: string?, trailer: string?, episodes: Episode[]",
+    ),
+    ("TitleFile", "id: uuid, name: string, durationSecs: number?"),
+    (
+        "LibraryTitle",
+        "original: TitleDetail, edit: TitleEdit, poster: PictureState, \
+         background: PictureState, files: TitleFile[]",
+    ),
+    ("TakeFrame", "fileId: uuid, atSecs: number"),
     (
         "NextUp",
         "videoId: string, season: int?, episode: int?, positionSecs: number",
@@ -227,6 +249,7 @@ fn parameters(endpoint: &Endpoint) -> Vec<Value> {
         let kind = match name {
             "kind" => "Kind",
             "track" => "int",
+            "slot" => "ImageSlot",
             _ => "string",
         };
         Some(json!({ "name": name, "in": "path", "required": true, "schema": schema(kind) }))
@@ -257,7 +280,12 @@ fn operation(endpoint: &Endpoint) -> Value {
             "default": { "$ref": "#/components/responses/Problem" },
         },
     });
-    if !endpoint.body.is_empty() {
+    if endpoint.body.contains('/') {
+        operation["requestBody"] = json!({
+            "required": true,
+            "content": { endpoint.body: { "schema": { "type": "string", "format": "binary" } } },
+        });
+    } else if !endpoint.body.is_empty() {
         operation["requestBody"] = json!({
             "required": true,
             "content": { "application/json": { "schema": schema(endpoint.body) } },

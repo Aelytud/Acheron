@@ -1,6 +1,7 @@
 //! Startup of the server: builds the parts and connects them.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use acheron_core::Config;
 use acheron_core::access::{CATALOG, DEFAULT_ACCESS};
@@ -8,7 +9,7 @@ use acheron_core::ports::{Library, Metadata, Player, Store, StreamSource};
 use acheron_db::{MIGRATIONS, MemoryStore, PostgresRbacStore, PostgresStore};
 use acheron_library::{LibraryService, Seafile};
 use acheron_playback::FfmpegPlayer;
-use acheron_server::{AppState, Sessions, SourceCheck, StoreTokenVerifier};
+use acheron_server::{AppState, Pool, Sessions, SourceCheck, StoreTokenVerifier};
 use acheron_sources::{AioStreams, StremioMetadata, http_client};
 use anyhow::Context as _;
 use kronos_config::{AppConfig as _, Source};
@@ -59,6 +60,14 @@ pub async fn serve(source: Source) -> anyhow::Result<()> {
         .permission_resolver(Arc::new(rbac.clone()))
         .build()
         .context("failed to initialize authentication")?;
+    let pool = Pool::default();
+    if cfg.metadata.recommendations {
+        pool.spawn(
+            Arc::clone(&metadata),
+            Duration::from_secs(cfg.metadata.cache_secs),
+            shutdown.clone().cancelled_owned(),
+        );
+    }
     let state = AppState {
         config: Arc::new(cfg),
         metadata,
@@ -69,6 +78,7 @@ pub async fn serve(source: Source) -> anyhow::Result<()> {
         rbac,
         sessions: Sessions::default(),
         source_check: SourceCheck::default(),
+        pool,
     };
     server
         .serve(auth.install(acheron_server::router(state)), shutdown)

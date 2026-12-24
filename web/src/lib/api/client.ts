@@ -35,5 +35,15 @@ export const textApi = createApiClient({
   }
 });
 
+/** Same client for a file as the body; the kit's client only sends JSON. */
+export const sendFile = (path: string, file: Blob): Promise<void> =>
+  createApiClient({
+    fetch: (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set('content-type', file.type);
+      return fetch(input, { ...init, headers, body: file });
+    }
+  }).put<void>(path);
+
 /** `/titles/series/tt0944947`: ids may contain colons and slashes. */
 export const titlePath = (kind: string, id: string): string => `/titles/${kind}/${encodeURIComponent(id)}`;

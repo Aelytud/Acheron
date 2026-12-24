@@ -1,6 +1,11 @@
-use acheron_core::media::{LibraryFile, MediaKind, TitleSummary};
+use std::collections::BTreeMap;
+
+use acheron_core::media::{
+    ImageInfo, ImageSlot, LOCAL_PREFIX, LibraryFile, MediaKind, TitleEdit, TitleExtra, TitleImage,
+    TitleSummary,
+};
 use acheron_core::ports::Store;
-use acheron_core::user::{ApiToken, Preferences, Progress, WatchlistEntry};
+use acheron_core::user::{ApiToken, Opinion, Preferences, Progress, WatchlistEntry};
 use acheron_core::{CoreError, CoreResult};
 use anyhow::Context as _;
 use async_trait::async_trait;
@@ -21,6 +26,45 @@ pub struct PostgresStore {
 impl PostgresStore {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Edits and pictures of one title or of all, ordered by title id.
+    async fn extras(&self, title_id: Option<&str>) -> CoreResult<Vec<TitleExtra>> {
+        let edits = sqlx::query(
+            "SELECT title_id, edit FROM title_edits WHERE $1::TEXT IS NULL OR title_id = $1",
+        )
+        .bind(title_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        let images = sqlx::query(
+            "SELECT title_id, slot, automatic, updated_at FROM title_images
+             WHERE $1::TEXT IS NULL OR title_id = $1 ORDER BY slot DESC",
+        )
+        .bind(title_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        let mut extras: BTreeMap<String, TitleExtra> = BTreeMap::new();
+        for row in &edits {
+            let id: String = row.try_get("title_id").map_err(db_error)?;
+            let Json(edit) = row.try_get("edit").map_err(db_error)?;
+            extras.entry(id).or_default().edit = edit;
+        }
+        for row in &images {
+            let id: String = row.try_get("title_id").map_err(db_error)?;
+            let slot: &str = row.try_get("slot").map_err(db_error)?;
+            let slot = ImageSlot::parse(slot).context("unknown picture slot")?;
+            extras.entry(id).or_default().images.push(ImageInfo {
+                slot,
+                automatic: row.try_get("automatic").map_err(db_error)?,
+                updated_at: row.try_get("updated_at").map_err(db_error)?,
+            });
+        }
+        Ok(extras
+            .into_iter()
+            .map(|(title_id, extra)| TitleExtra { title_id, ..extra })
+            .collect())
     }
 }
 
@@ -374,6 +418,157 @@ impl Store for PostgresStore {
     async fn remove_library_files(&self, ids: &[Uuid]) -> CoreResult<()> {
         sqlx::query("DELETE FROM library_files WHERE id = ANY($1)")
             .bind(ids)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        // Unmatched files are their own titles; what was added to them goes with them.
+        let titles: Vec<_> = ids.iter().map(|id| format!("{LOCAL_PREFIX}{id}")).collect();
+        for query in [
+            "DELETE FROM title_edits WHERE title_id = ANY($1)",
+            "DELETE FROM title_images WHERE title_id = ANY($1)",
+        ] {
+            sqlx::query(query)
+                .bind(&titles)
+                .execute(&self.pool)
+                .await
+                .map_err(db_error)?;
+        }
+        Ok(())
+    }
+
+    async fn title_extras(&self) -> CoreResult<Vec<TitleExtra>> {
+        self.extras(None).await
+    }
+
+    async fn title_extra(&self, title_id: &str) -> CoreResult<TitleExtra> {
+        let found = self.extras(Some(title_id)).await?.into_iter().next();
+        Ok(found.unwrap_or_else(|| TitleExtra {
+            title_id: title_id.to_owned(),
+            ..TitleExtra::default()
+        }))
+    }
+
+    async fn save_title_edit(&self, title_id: &str, edit: &TitleEdit) -> CoreResult<()> {
+        if *edit == TitleEdit::default() {
+            sqlx::query("DELETE FROM title_edits WHERE title_id = $1")
+                .bind(title_id)
+                .execute(&self.pool)
+                .await
+                .map_err(db_error)?;
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO title_edits (title_id, edit, updated_at) VALUES ($1, $2, NOW())
+             ON CONFLICT (title_id) DO UPDATE SET edit = EXCLUDED.edit, updated_at = NOW()",
+        )
+        .bind(title_id)
+        .bind(Json(edit))
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn title_image(&self, title_id: &str, slot: ImageSlot) -> CoreResult<TitleImage> {
+        let row = sqlx::query(
+            "SELECT content_type, bytes, automatic, updated_at FROM title_images
+             WHERE title_id = $1 AND slot = $2",
+        )
+        .bind(title_id)
+        .bind(slot.as_str())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_error)?
+        .ok_or_else(|| CoreError::NotFound("Picture".into()))?;
+        Ok(TitleImage {
+            content_type: row.try_get("content_type").map_err(db_error)?,
+            bytes: row.try_get("bytes").map_err(db_error)?,
+            automatic: row.try_get("automatic").map_err(db_error)?,
+            updated_at: row.try_get("updated_at").map_err(db_error)?,
+        })
+    }
+
+    async fn save_title_image(
+        &self,
+        title_id: &str,
+        slot: ImageSlot,
+        image: &TitleImage,
+    ) -> CoreResult<()> {
+        sqlx::query(
+            "INSERT INTO title_images (title_id, slot, content_type, bytes, automatic, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (title_id, slot) DO UPDATE SET
+               content_type = EXCLUDED.content_type,
+               bytes = EXCLUDED.bytes,
+               automatic = EXCLUDED.automatic,
+               updated_at = EXCLUDED.updated_at
+             WHERE title_images.automatic OR NOT EXCLUDED.automatic",
+        )
+        .bind(title_id)
+        .bind(slot.as_str())
+        .bind(&image.content_type)
+        .bind(&image.bytes)
+        .bind(image.automatic)
+        .bind(micros(image.updated_at))
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn remove_title_image(&self, title_id: &str, slot: ImageSlot) -> CoreResult<()> {
+        sqlx::query("DELETE FROM title_images WHERE title_id = $1 AND slot = $2")
+            .bind(title_id)
+            .bind(slot.as_str())
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn opinions(&self, user: &str) -> CoreResult<Vec<Opinion>> {
+        let rows = sqlx::query(
+            "SELECT title_id, kind, liked, updated_at FROM opinions WHERE subject = $1
+             ORDER BY updated_at DESC, title_id COLLATE \"C\"",
+        )
+        .bind(user)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter()
+            .map(|row| {
+                Ok(Opinion {
+                    title_id: row.try_get("title_id").map_err(db_error)?,
+                    kind: kind(row)?,
+                    liked: row.try_get("liked").map_err(db_error)?,
+                    updated_at: row.try_get("updated_at").map_err(db_error)?,
+                })
+            })
+            .collect()
+    }
+
+    async fn save_opinion(&self, user: &str, opinion: &Opinion) -> CoreResult<()> {
+        sqlx::query(
+            "INSERT INTO opinions (subject, title_id, kind, liked, updated_at)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (subject, title_id) DO UPDATE SET
+               kind = EXCLUDED.kind, liked = EXCLUDED.liked, updated_at = EXCLUDED.updated_at",
+        )
+        .bind(user)
+        .bind(&opinion.title_id)
+        .bind(opinion.kind.as_str())
+        .bind(opinion.liked)
+        .bind(micros(opinion.updated_at))
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn remove_opinion(&self, user: &str, title_id: &str) -> CoreResult<()> {
+        sqlx::query("DELETE FROM opinions WHERE subject = $1 AND title_id = $2")
+            .bind(user)
+            .bind(title_id)
             .execute(&self.pool)
             .await
             .map_err(db_error)?;

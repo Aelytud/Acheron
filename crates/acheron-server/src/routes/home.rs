@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use acheron_core::media::{CatalogInfo, CatalogQuery, LOCAL_PREFIX, MediaKind, TitleSummary};
@@ -11,10 +12,13 @@ use kronos_http::{Json, Path};
 use serde::Serialize;
 
 use crate::access::Viewer;
+use crate::domain::extras::Extras;
 use crate::domain::home::{self, HomeRow};
 use crate::domain::library;
 use crate::domain::progress::{Continue, continue_series, is_resumable, upcoming};
 use crate::error::AppResult;
+use crate::recommend::pool::Catalogue;
+use crate::recommend::{self, Shelf, Shelves, Signal};
 use crate::state::AppState;
 use crate::titles::check_id;
 
@@ -23,6 +27,13 @@ const LOAD_TIMEOUT: Duration = Duration::from_secs(6);
 const RECENT_TITLES: u32 = 30;
 const ROW_LEN: usize = 20;
 const MAX_CATALOGS: usize = 12;
+/// Entries that say something about the taste.
+const HISTORY: u32 = 1500;
+/// Watched titles outside the pool that are looked up for their genres and people.
+const LOOKUPS: usize = 24;
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(3);
+const PERSONAL_HEROES: usize = 4;
+const LONG_ROW: usize = 120;
 
 #[derive(Debug, Serialize)]
 pub struct Home {
@@ -31,21 +42,85 @@ pub struct Home {
 }
 
 pub async fn home(viewer: Viewer, State(state): State<AppState>) -> Json<Home> {
-    let (progress, watchlist, library, catalogs) = tokio::join!(
+    let (progress, watchlist, library, catalogs, (shelves, best)) = tokio::join!(
         continue_watching(&state, viewer.id()),
         watchlist(&state, viewer.id()),
         library_titles(&state, &viewer),
         catalog_rows(&state),
+        shelves(&state, viewer.id()),
     );
-    let heroes = home::heroes(&catalogs);
-    let mut rows = vec![
+    let own = vec![
         HomeRow::progress("continue", "Continue watching", progress),
         HomeRow::posters("watchlist", "My watchlist", watchlist),
         HomeRow::posters("library", "Recently added to the library", library),
     ];
-    rows.extend(catalogs);
-    rows.retain(|row| !row.is_empty());
+    let heroes = home::banner(best, home::heroes(&catalogs));
+    let rows = home::arrange(own, shelves, catalogs);
     Json(Home { heroes, rows })
+}
+
+pub async fn row(
+    viewer: Viewer,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> AppResult<Json<HomeRow>> {
+    let pool = state.pool.current();
+    let (signals, others) = signals(&state, viewer.id(), &pool).await;
+    let shelf = Shelves::new(&pool, &signals, &others, viewer.id(), Utc::now())
+        .row(&id, LONG_ROW)
+        .ok_or_else(|| CoreError::NotFound("Row".to_owned()))?;
+    Ok(Json(HomeRow::shelf(shelf)))
+}
+
+/// Recommended rows and titles for the banner.
+async fn shelves(state: &AppState, user: &str) -> (Vec<Shelf>, Vec<TitleSummary>) {
+    let pool = state.pool.current();
+    if pool.titles.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let (signals, others) = signals(state, user, &pool).await;
+    let user = user.to_owned();
+    // Some thousand titles against a taste: a few milliseconds of pure computing.
+    tokio::task::spawn_blocking(move || {
+        let shelves = Shelves::new(&pool, &signals, &others, &user, Utc::now());
+        (shelves.rows(), shelves.best(PERSONAL_HEROES))
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// What the person did, and the titles of it that the pool does not have.
+async fn signals(
+    state: &AppState,
+    user: &str,
+    pool: &Catalogue,
+) -> (Vec<Signal>, HashMap<String, TitleSummary>) {
+    let store = &state.store;
+    let (history, recent, watchlist, opinions) = tokio::join!(
+        store.history(user, None, HISTORY),
+        store.recent_progress(user, HISTORY),
+        store.watchlist(user),
+        store.opinions(user),
+    );
+    let recent = or_empty(recent, "recommendations");
+    let visible: HashSet<_> = recent.into_iter().map(|p| p.title_id).collect();
+    let signals = recommend::signals(
+        &or_empty(history, "recommendations"),
+        &visible,
+        &or_empty(watchlist, "recommendations"),
+        &or_empty(opinions, "recommendations"),
+        Utc::now(),
+    );
+    let unknown = signals
+        .iter()
+        .filter(|s| pool.get(&s.title_id).is_none() && !s.title_id.starts_with(LOCAL_PREFIX))
+        .take(LOOKUPS);
+    let found = join_all(unknown.map(|s| async {
+        let title = tokio::time::timeout(LOOKUP_TIMEOUT, state.metadata.title(s.kind, &s.title_id));
+        Some((s.title_id.clone(), title.await.ok()?.ok()?.summary))
+    }))
+    .await;
+    (signals, found.into_iter().flatten().collect())
 }
 
 /// Watched marks, the history and the place in the title stay.
@@ -127,6 +202,7 @@ async fn library_titles(state: &AppState, viewer: &Viewer) -> Vec<TitleSummary> 
     let files = or_empty(state.store.library_files().await, "library");
     let mut titles = library::recent_titles(&files);
     titles.truncate(ROW_LEN);
+    Extras::new(or_empty(state.store.title_extras().await, "library")).apply(&mut titles);
     titles
 }
 

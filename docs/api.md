@@ -11,11 +11,14 @@ Permission: `media.watch` for everything, plus the one named in the table.
 | GET `/instance` | | `{ name, version, sourcesConfigured, libraryConfigured }` |
 | GET `/status` | `system.read` | `{ aiostreams: { configured, ok, version, error }, library: ScanStatus, playback: { active, maxSessions, maxTranscodes } }` |
 | GET `/home` | | `{ heroes: TitleSummary[], rows: HomeRow[] }` |
+| GET `/home/rows/{id}` | | `HomeRow` with up to 120 titles; ids of the recommended rows: `picks`, `because:<title id>`, `theme:<name>`, `with:<person>`, `director:<person>` |
 | DELETE `/home/continue/{titleId}` | | 204; hides the title in "Continue watching" until it is watched again, history and watched marks stay |
 | GET `/catalogs` | | `{ items: CatalogInfo[] }` |
 | GET `/catalogs/{id}?genre=&skip=` | | `CatalogPage` |
 | GET `/search?q=` | | `{ items: TitleSummary[] }`, titles of the library first |
-| GET `/titles/{kind}/{id}` | | `TitleDetail` + `{ inWatchlist, progress: Progress[], next: NextUp?, libraryVideoIds: string[] }` |
+| GET `/titles/{kind}/{id}` | | `TitleDetail` + `{ inWatchlist, progress: Progress[], next: NextUp?, libraryVideoIds: string[], opinion: bool?, editable: bool }` |
+| PUT `/titles/{kind}/{id}/opinion` | | body `{ liked: bool? }`, 204; null takes it back |
+| GET `/titles/{kind}/{id}/images/{slot}` | `library.read` | picture of a library title, slot `poster` or `background` |
 | GET `/titles/{kind}/{id}/streams?videoId=` | | `{ items: StreamInfo[], errors: string[] }`, library files first |
 | POST `/playback` | | body `OpenPlayback`, 201 `PlaybackSession` |
 | GET `/playback/{id}` | | `PlaybackSession` |
@@ -33,6 +36,12 @@ Permission: `media.watch` for everything, plus the one named in the table.
 | GET, PUT `/preferences` | | `Preferences` |
 | GET `/library/files?state=all,matched,unmatched` | `library.read` | `{ items: LibraryFile[] }` |
 | PUT `/library/files/{id}/match` | `library.manage` | body `FileMatch`, `LibraryFile` |
+| GET `/library/files/{id}/frame?at=&slot=` | `library.manage` | JPEG of the video at a second, cut for the slot |
+| GET `/library/titles/{kind}/{id}` | `library.manage` | `{ original: TitleDetail, edit: TitleEdit, poster, background: original, automatic or chosen, files: { id, name, durationSecs }[] }` |
+| PUT `/library/titles/{kind}/{id}` | `library.manage` | body `TitleEdit`, 204; empty fields keep the original |
+| PUT `/library/titles/{kind}/{id}/images/{slot}` | `library.manage` | body JPEG, PNG or WebP up to `server.body_limit_bytes`, 204 |
+| POST `/library/titles/{kind}/{id}/images/{slot}/frame` | `library.manage` | body `{ fileId, atSecs }`, 204 |
+| DELETE `/library/titles/{kind}/{id}/images/{slot}` | `library.manage` | 204; back to the picture of the catalog or an automatic one |
 | GET `/library/scan` | `library.read` | `ScanStatus` |
 | POST `/library/scan` | `library.manage` | 202 |
 | GET, POST `/tokens`, DELETE `/tokens/{id}` | | API tokens of the user, JSON of the kit's `ApiTokenManager`: `{ tokens: [] }`, `{ token, record }` |
@@ -40,6 +49,7 @@ Permission: `media.watch` for everything, plus the one named in the table.
 ```ts
 type HomeRow = {
   id: string;            // continue, watchlist, library, or the catalog id
+  note: string | null;   // why the row is here
   title: string;         // "Continue watching", "Popular movies", ...
   style: 'poster' | 'progress';
   catalogId: string | null;       // set = "Show all" is possible

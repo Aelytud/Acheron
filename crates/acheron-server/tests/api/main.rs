@@ -3,6 +3,7 @@
 
 mod access;
 mod browse;
+mod extras;
 mod library;
 mod openapi;
 mod personal;

@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use acheron_core::config::{LibraryConfig, LibraryFolder};
 use acheron_core::media::{
-    CatalogInfo, CatalogPage, CatalogQuery, Episode, LibraryFile, MediaKind, ScanStatus,
+    CatalogInfo, CatalogPage, CatalogQuery, Episode, ImageSlot, LibraryFile, MediaKind, ScanStatus,
     TitleDetail, TitleSummary,
 };
 use acheron_core::playback::{MediaFacts, PlaybackInput, PlaybackRequest, SessionInfo};
@@ -63,6 +63,7 @@ pub fn title(kind: MediaKind, id: &str, name: &str, year: &str, seasons: &[u32])
             year: Some(year.into()),
             rating: None,
             genres: Vec::new(),
+            traits: acheron_core::media::Traits::default(),
         },
         runtime: None,
         cast: Vec::new(),
@@ -155,6 +156,15 @@ impl Player for FakePlayer {
             height: Some(800),
             audio_languages: vec!["de".into()],
         })
+    }
+    async fn frame(&self, input: &PlaybackInput, at: f64, slot: ImageSlot) -> CoreResult<Vec<u8>> {
+        let PlaybackInput::File(path) = input else {
+            return Err(CoreError::Invalid("no file".into()));
+        };
+        if path.to_string_lossy().contains("broken") {
+            return Err(CoreError::Upstream("no picture".into()));
+        }
+        Ok(format!("{at} {}", slot.as_str()).into_bytes())
     }
     async fn open(&self, _: PlaybackRequest) -> CoreResult<SessionInfo> {
         unimplemented!()

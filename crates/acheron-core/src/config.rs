@@ -88,6 +88,9 @@ pub struct MetadataConfig {
     pub addons: Vec<Url>,
     pub timeout_secs: u64,
     pub cache_secs: u64,
+    /// Load the first pages of every catalog and genre in the background, for the personal and
+    /// themed rows of the home page. Without it the home page shows the catalogs as they are.
+    pub recommendations: bool,
 }
 
 impl Default for MetadataConfig {
@@ -98,6 +101,7 @@ impl Default for MetadataConfig {
                 .collect(),
             timeout_secs: 10,
             cache_secs: 21_600,
+            recommendations: true,
         }
     }
 }

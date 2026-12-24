@@ -161,16 +161,35 @@ r.get('/api/v1/status', () => ({
   library: scan,
   playback: { active: sessions.size, maxSessions: 12, maxTranscodes: 2 }
 }));
+const opinions = new Map<string, boolean>();
+const RECOMMENDED: Record<string, [string, string]> = { 'because:tt1160419': ['Because you watched Dune', 'Adventure'], 'theme:futuristic': ['Futuristic worlds', 'Sci-Fi'] };
+function recommended(id: string) {
+  const [title, genre] = RECOMMENDED[id] ?? [];
+  if (!title || !genre) return null;
+  const items = [...TITLES.movie, ...TITLES.series].filter((t) => t.genres.includes(genre) && opinions.get(t.id) !== false);
+  return { id, title, note: null, style: 'poster', catalogId: null, items, progress: [] };
+}
+r.get('/api/v1/home/rows/:id', ({ params }) => {
+  const row = recommended(params.id!);
+  if (!row) throw new MockError(404, 'not_found', 'Row not found');
+  return row;
+});
+r.put('/api/v1/titles/:kind/:id/opinion', ({ params, body }) => {
+  if (body.liked === null) opinions.delete(params.id!);
+  else opinions.set(params.id!, body.liked as boolean);
+});
 r.get('/api/v1/home', () => {
   if (mood === 'empty') return { heroes: [], rows: [] };
-  const row = (id: string, title: string, items: unknown[], catalogId: string | null = null) => ({ id, title, style: 'poster', catalogId, items, progress: [] });
+  const row = (id: string, title: string, items: unknown[], catalogId: string | null = null) => ({ id, title, note: null, style: 'poster', catalogId, items, progress: [] });
   const local = [LOCAL, find('movie', 'tt4729430'), find('movie', 'tt1160419'), find('movie', 'tt0095016'), find('series', 'tt5875444')];
   return {
     heroes: [byName('movie', 'Dune: Part Two'), ...[0, 1, 2].flatMap((i) => [TITLES.series[i]!, TITLES.movie[i]!])].slice(0, 6),
     rows: [
-      { id: 'continue', title: 'Continue watching', style: 'progress', catalogId: null, items: [], progress: latest().filter((p) => !p.watched && p.updatedAt > (hidden.get(p.titleId) ?? '')) },
+      { id: 'continue', title: 'Continue watching', note: null, style: 'progress', catalogId: null, items: [], progress: latest().filter((p) => !p.watched && p.updatedAt > (hidden.get(p.titleId) ?? '')) },
       row('watchlist', 'My list', watchlist.map((w) => w.title)),
       row('popular-movie', 'Popular movies', TITLES.movie.slice(0, 30), 'popular-movie'),
+      recommended('because:tt1160419')!,
+      recommended('theme:futuristic')!,
       row('popular-series', 'Popular series', TITLES.series.slice(0, 30), 'popular-series'),
       row('library', 'On this server', mood === 'viewer' ? [] : local),
       row('new-movie', 'New movies', [...TITLES.movie].reverse().slice(0, 30), 'new-movie')
@@ -207,6 +226,8 @@ r.get('/api/v1/titles/:kind/:id', ({ params }) => {
     runtime: row?.runtime ?? null, cast: row?.cast ?? [], directors: row?.directors ?? [], country: row?.country ?? null, trailer: row?.trailer ?? null,
     episodes: kind === 'series' ? episodes(t.id) : [],
     inWatchlist: watchlist.some((w) => w.title.id === t.id),
+    opinion: opinions.get(t.id) ?? null,
+    editable: false,
     progress: progress.filter((p) => p.titleId === t.id),
     next: nextUp(kind, t.id),
     libraryVideoIds: t === LOCAL ? [t.id] : LIBRARY.filter((f) => f.titleId === t.id).map((f) => (kind === 'series' ? `${t.id}:${f.season}:${f.episode}` : t.id))

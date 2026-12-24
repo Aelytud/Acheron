@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::Items;
 use crate::access::Viewer;
+use crate::domain::extras::Extras;
 use crate::error::AppResult;
 use crate::state::AppState;
 use crate::titles::{check_id, is_local};
@@ -34,6 +35,7 @@ pub async fn files(
 ) -> AppResult<Json<Items<LibraryFile>>> {
     viewer.require(LIBRARY_READ)?;
     let mut items = state.store.library_files().await?;
+    Extras::new(state.store.title_extras().await?).apply_to_files(&mut items);
     items.retain(|f| match query.state {
         FileState::All => true,
         FileState::Matched => f.title_id.is_some(),

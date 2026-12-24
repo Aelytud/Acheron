@@ -8,6 +8,7 @@
 mod matching;
 mod names;
 mod parser;
+mod pictures;
 mod plan;
 mod scan;
 mod seafile;

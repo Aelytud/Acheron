@@ -10,6 +10,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use acheron_core::CoreError;
+use acheron_core::media::ImageSlot;
 use acheron_core::playback::{PlaybackInput, PlaybackMode, PlaybackRequest};
 use acheron_core::ports::Player;
 use acheron_core::stream::ExternalSubtitle;
@@ -551,4 +552,22 @@ async fn facts_for_the_library() {
     assert!((facts.duration_secs.unwrap() - 30.0).abs() < 0.2);
     let missing = PlaybackInput::File("/nowhere/a.mkv".into());
     assert!(rig.player.probe(&missing).await.is_err());
+}
+
+#[tokio::test]
+async fn a_picture_out_of_the_video() {
+    let Some(media) = media() else { return };
+    let rig = rig(|_| {});
+    let input = PlaybackInput::File(media.mp4.clone());
+    for slot in ImageSlot::ALL {
+        let picture = rig.player.frame(&input, 1.0, slot).await.unwrap();
+        assert!(picture.starts_with(&[0xFF, 0xD8, 0xFF]) && picture.len() > 500);
+    }
+    let missing = PlaybackInput::File("/nowhere.mkv".into());
+    assert!(
+        rig.player
+            .frame(&missing, 1.0, ImageSlot::Poster)
+            .await
+            .is_err()
+    );
 }

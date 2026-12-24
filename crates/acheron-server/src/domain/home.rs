@@ -6,6 +6,8 @@ use acheron_core::media::{CatalogInfo, MediaKind, TitleSummary};
 use acheron_core::user::Progress;
 use serde::Serialize;
 
+use crate::recommend::Shelf;
+
 /// The banner shows the top of each catalog, the rest is less known.
 const HERO_CANDIDATES: usize = 12;
 const HEROES: usize = 6;
@@ -22,6 +24,8 @@ pub enum RowStyle {
 pub struct HomeRow {
     pub id: String,
     pub title: String,
+    /// Why the row is here.
+    pub note: Option<String>,
     pub style: RowStyle,
     pub catalog_id: Option<String>,
     pub items: Vec<TitleSummary>,
@@ -33,6 +37,7 @@ impl HomeRow {
         Self {
             id: id.to_owned(),
             title: title.to_owned(),
+            note: None,
             style: RowStyle::Poster,
             catalog_id: None,
             items,
@@ -45,6 +50,13 @@ impl HomeRow {
             style: RowStyle::Progress,
             progress,
             ..Self::posters(id, title, Vec::new())
+        }
+    }
+
+    pub fn shelf(shelf: Shelf) -> Self {
+        Self {
+            note: shelf.note,
+            ..Self::posters(&shelf.id, &shelf.title, shelf.items)
         }
     }
 
@@ -80,6 +92,44 @@ pub fn catalog_title(info: &CatalogInfo) -> String {
         (false, true) => name,
         (false, false) => format!("{name} {kind}"),
     }
+}
+
+/// The order of the page: what someone was doing, then recommendations and catalogs in turns.
+pub fn arrange(own: Vec<HomeRow>, shelves: Vec<Shelf>, catalogs: Vec<HomeRow>) -> Vec<HomeRow> {
+    /// So many recommended rows before the first catalog, then between two of them.
+    const FIRST: usize = 2;
+    const BETWEEN: usize = 3;
+    let mut rows = own;
+    let mut shelves = shelves.into_iter().map(HomeRow::shelf);
+    rows.extend(shelves.by_ref().take(FIRST));
+    for catalog in catalogs {
+        rows.push(catalog);
+        rows.extend(shelves.by_ref().take(BETWEEN));
+    }
+    rows.extend(shelves);
+    rows.retain(|row| !row.is_empty());
+    rows
+}
+
+/// Titles for the person and popular ones in turns.
+pub fn banner(best: Vec<TitleSummary>, popular: Vec<TitleSummary>) -> Vec<TitleSummary> {
+    let mut best = best.into_iter();
+    let mut popular = popular.into_iter();
+    let mut seen = HashSet::new();
+    let mut chosen = Vec::new();
+    while chosen.len() < HEROES {
+        let pair = [best.next(), popular.next()];
+        if pair.iter().all(Option::is_none) {
+            break;
+        }
+        let new = pair
+            .into_iter()
+            .flatten()
+            .filter(|t| seen.insert(t.id.clone()));
+        chosen.extend(new);
+    }
+    chosen.truncate(HEROES);
+    chosen
 }
 
 /// What the banner turns through: the top titles of the catalogs, taken in turns so that movies
@@ -141,6 +191,7 @@ mod tests {
             year: None,
             rating: None,
             genres: Vec::new(),
+            traits: acheron_core::media::Traits::default(),
         }
     }
 

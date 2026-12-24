@@ -50,6 +50,10 @@ export interface TitlePage extends TitleDetail {
   progress: Progress[];
   next: NextUp | null;
   libraryVideoIds: string[];
+  /** Liked, not for me, or nothing said. */
+  opinion: boolean | null;
+  /** The person may change name, texts and pictures of this title. */
+  editable: boolean;
 }
 
 export interface CatalogInfo {
@@ -68,9 +72,11 @@ export interface CatalogPage {
 }
 
 export interface HomeRow {
-  /** `continue`, `watchlist`, `library` or a catalog id. */
+  /** `continue`, `watchlist`, `library`, a catalog id, or a recommended row (see `isRecommended`). */
   id: string;
   title: string;
+  /** Why the row is here. */
+  note: string | null;
   style: 'poster' | 'progress';
   catalogId: string | null;
   items: TitleSummary[];

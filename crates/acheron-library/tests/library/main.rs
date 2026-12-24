@@ -14,7 +14,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use acheron_core::CoreError;
-use acheron_core::media::{FileMatch, LibraryFile, MediaKind};
+use acheron_core::media::{FileMatch, ImageSlot, LibraryFile, MediaKind};
 use acheron_core::playback::PlaybackInput;
 use acheron_core::ports::{Library as _, Store as _};
 use tokio::sync::oneshot;
@@ -784,4 +784,23 @@ async fn the_first_scan_after_a_start_forgets_nothing() {
         let stored = f.store.library_files_with_missing().await.unwrap();
         assert_eq!(stored.len(), expected);
     }
+}
+
+#[tokio::test]
+async fn titles_without_a_poster_get_pictures_of_their_video() {
+    let f = Fixture::with_interval(0);
+    f.add("Movies/Our Holiday.mkv", 1);
+    f.add("Movies/broken.mkv", 2);
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = f.library.spawn(async move { drop(stopped.await) });
+    f.scan().await;
+    let id = f.file("Our Holiday.mkv").await.effective_title_id();
+    wait_for(async || f.store.title_extra(&id).await.unwrap().images.len() == 2).await;
+    let poster = f.store.title_image(&id, ImageSlot::Poster).await.unwrap();
+    assert!(poster.automatic);
+    assert_eq!(poster.bytes, b"8.4 poster");
+    let broken = f.file("broken.mkv").await.effective_title_id();
+    assert_eq!(f.store.title_extra(&broken).await.unwrap().images, []);
+    drop(stop);
+    task.await.unwrap();
 }

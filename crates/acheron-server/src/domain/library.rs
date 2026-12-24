@@ -25,6 +25,7 @@ pub fn summary(file: &LibraryFile) -> TitleSummary {
         year: file.parsed_year.map(|y| y.to_string()),
         rating: None,
         genres: Vec::new(),
+        traits: acheron_core::media::Traits::default(),
     }
 }
 

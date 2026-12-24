@@ -79,6 +79,7 @@ them, Acheron must be able to reach that address, too, not only `aiostreams.url`
 | `addons` | Cinemeta | Manifest addresses of Stremio addons with catalogs and title data, asked in this order. Each ends in `/manifest.json` |
 | `timeout_secs` | `10` | Limit for one request |
 | `cache_secs` | `21600` | How long catalogs and titles are reused (6 hours) |
+| `recommendations` | `true` | Load the first pages of every catalog and genre in the background, for the personal and themed rows of the home page |
 
 Setting `addons` replaces the default. Keep `https://v3-cinemeta.strem.io/manifest.json` in the list
 unless another addon knows the same titles.

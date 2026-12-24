@@ -6,12 +6,12 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::media::{
-    CatalogInfo, CatalogPage, CatalogQuery, FileMatch, LibraryFile, MediaKind, ScanStatus,
-    TitleDetail, TitleSummary,
+    CatalogInfo, CatalogPage, CatalogQuery, FileMatch, ImageSlot, LibraryFile, MediaKind,
+    ScanStatus, TitleDetail, TitleEdit, TitleExtra, TitleImage, TitleSummary,
 };
 use crate::playback::{MediaFacts, PlaybackInput, PlaybackRequest, SessionInfo};
 use crate::stream::{ResolvedStream, StreamList};
-use crate::user::{ApiToken, Preferences, Progress, WatchlistEntry};
+use crate::user::{ApiToken, Opinion, Preferences, Progress, WatchlistEntry};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
@@ -80,6 +80,13 @@ pub trait Player: Send + Sync {
     /// WebVTT with times relative to second 0 of the media element.
     async fn subtitle(&self, owner: &str, id: Uuid, track: u32) -> CoreResult<String>;
     async fn probe(&self, input: &PlaybackInput) -> CoreResult<MediaFacts>;
+    /// A JPEG of the picture near `at_secs`, cut to the shape of the slot.
+    async fn frame(
+        &self,
+        input: &PlaybackInput,
+        at_secs: f64,
+        slot: ImageSlot,
+    ) -> CoreResult<Vec<u8>>;
     fn active_sessions(&self) -> usize;
 }
 
@@ -89,6 +96,8 @@ pub trait Library: Send + Sync {
     /// Starts a scan in the background; `Conflict` while one is running.
     async fn start_scan(&self) -> CoreResult<()>;
     async fn status(&self) -> ScanStatus;
+    /// Takes pictures out of the files of titles that have none, in the background.
+    fn look_for_pictures(&self);
     /// Sets the match by hand and locks it.
     async fn set_match(&self, file: Uuid, new: FileMatch) -> CoreResult<LibraryFile>;
     /// Where the file is played from. A path is guaranteed to be inside the folder even with
@@ -155,6 +164,27 @@ pub trait Store: Send + Sync {
         since: DateTime<Utc>,
     ) -> CoreResult<()>;
     async fn remove_library_files(&self, ids: &[Uuid]) -> CoreResult<()>;
+
+    // What people added to library titles
+    /// Every title with an edit or a picture, ordered by title id.
+    async fn title_extras(&self) -> CoreResult<Vec<TitleExtra>>;
+    async fn title_extra(&self, title_id: &str) -> CoreResult<TitleExtra>;
+    /// An empty edit removes it.
+    async fn save_title_edit(&self, title_id: &str, edit: &TitleEdit) -> CoreResult<()>;
+    async fn title_image(&self, title_id: &str, slot: ImageSlot) -> CoreResult<TitleImage>;
+    /// An automatic picture never replaces one chosen by a person.
+    async fn save_title_image(
+        &self,
+        title_id: &str,
+        slot: ImageSlot,
+        image: &TitleImage,
+    ) -> CoreResult<()>;
+    async fn remove_title_image(&self, title_id: &str, slot: ImageSlot) -> CoreResult<()>;
+
+    // Opinions, newest first
+    async fn opinions(&self, user: &str) -> CoreResult<Vec<Opinion>>;
+    async fn save_opinion(&self, user: &str, opinion: &Opinion) -> CoreResult<()>;
+    async fn remove_opinion(&self, user: &str, title_id: &str) -> CoreResult<()>;
 
     // API tokens (only the SHA-256 hash is stored)
     async fn list_tokens(&self, user: &str) -> CoreResult<Vec<ApiToken>>;

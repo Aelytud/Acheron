@@ -9,6 +9,7 @@ mod domain;
 mod error;
 mod media;
 mod openapi;
+mod recommend;
 mod routes;
 mod sessions;
 mod source_check;
@@ -16,6 +17,7 @@ mod state;
 mod titles;
 mod tokens;
 
+pub use recommend::Pool;
 pub use routes::router;
 pub use sessions::Sessions;
 pub use source_check::SourceCheck;

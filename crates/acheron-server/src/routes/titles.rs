@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
+use acheron_core::access::LIBRARY_MANAGE;
 use acheron_core::media::{Episode, MediaKind, TitleDetail};
 use acheron_core::stream::StreamInfo;
-use acheron_core::user::Progress;
+use acheron_core::user::{Opinion, Progress};
 use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::{SubsecRound as _, TimeDelta, Utc};
@@ -30,6 +31,10 @@ pub struct TitlePage {
     progress: Vec<Progress>,
     next: Option<NextUp>,
     library_video_ids: Vec<String>,
+    /// `true` liked, `false` not for me.
+    opinion: Option<bool>,
+    /// The viewer may change name, texts and pictures.
+    editable: bool,
 }
 
 pub async fn detail(
@@ -38,8 +43,9 @@ pub async fn detail(
     Path((kind, id)): Path<(MediaKind, String)>,
 ) -> AppResult<Json<TitlePage>> {
     let LoadedTitle { detail, files } = load(&state, &viewer, kind, &id).await?;
-    let (watchlist, progress) = tokio::join!(
+    let (watchlist, opinions, progress) = tokio::join!(
         state.store.watchlist(viewer.id()),
+        state.store.opinions(viewer.id()),
         state.store.title_progress(viewer.id(), &id),
     );
     let progress = progress?;
@@ -50,6 +56,8 @@ pub async fn detail(
     library_video_ids.sort_unstable();
     library_video_ids.dedup();
     Ok(Json(TitlePage {
+        opinion: opinions?.iter().find(|o| o.title_id == id).map(|o| o.liked),
+        editable: !files.is_empty() && viewer.0.has_permission(LIBRARY_MANAGE),
         in_watchlist: watchlist?.iter().any(|entry| entry.title.id == id),
         next: next_up(
             detail.summary.kind,
@@ -62,6 +70,34 @@ pub async fn detail(
         progress,
         library_video_ids,
     }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetOpinion {
+    /// `None` takes the opinion back.
+    liked: Option<bool>,
+}
+
+pub async fn set_opinion(
+    viewer: Viewer,
+    State(state): State<AppState>,
+    Path((kind, id)): Path<(MediaKind, String)>,
+    Json(body): Json<SetOpinion>,
+) -> AppResult<StatusCode> {
+    check_id("id", &id)?;
+    if let Some(liked) = body.liked {
+        let opinion = Opinion {
+            title_id: id,
+            kind,
+            liked,
+            updated_at: Utc::now(),
+        };
+        state.store.save_opinion(viewer.id(), &opinion).await?;
+    } else {
+        state.store.remove_opinion(viewer.id(), &id).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Debug, Deserialize)]

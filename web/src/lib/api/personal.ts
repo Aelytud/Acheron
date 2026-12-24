@@ -17,6 +17,9 @@ export const personalApi = {
   hideFromContinue: (titleId: string) => api.delete(`/home/continue/${encodeURIComponent(titleId)}`),
   setWatched: (kind: MediaKind, id: string, videoIds: string[], watched: boolean) =>
     api.put<void>(`${titlePath(kind, id)}/watched`, { videoIds, watched }),
+  /** null takes it back. */
+  setOpinion: (kind: MediaKind, id: string, liked: boolean | null) =>
+    api.put<void>(`${titlePath(kind, id)}/opinion`, { liked }),
 
   preferences: () => api.get<Preferences>('/preferences'),
   savePreferences: (prefs: Preferences) => api.put<Preferences>('/preferences', prefs)

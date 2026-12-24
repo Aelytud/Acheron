@@ -2,6 +2,7 @@
 //! neither can miss one the other has.
 
 mod catalogs;
+mod extras;
 mod history;
 mod home;
 mod library;
@@ -145,6 +146,12 @@ pub fn endpoints() -> Vec<Endpoint> {
         .needs(SYSTEM_READ)
         .returns("Status"),
         Endpoint::get("/home", "Home page", home::home).returns("Home"),
+        Endpoint::get(
+            "/home/rows/{id}",
+            "One recommended row, longer than on the home page",
+            home::row,
+        )
+        .returns("HomeRow"),
         Endpoint::delete(
             "/home/continue/{titleId}",
             "Take a title out of Continue watching until it is watched again",
@@ -181,6 +188,19 @@ pub fn endpoints() -> Vec<Endpoint> {
             titles::set_watched,
         )
         .body("Watched"),
+        Endpoint::put(
+            "/titles/{kind}/{id}/opinion",
+            "Say whether you like a title, for the recommendations",
+            titles::set_opinion,
+        )
+        .body("Opinion"),
+        Endpoint::get(
+            "/titles/{kind}/{id}/images/{slot}",
+            "Picture of a library title, taken from the video or uploaded",
+            extras::image,
+        )
+        .needs(LIBRARY_READ)
+        .returns("image/*"),
         Endpoint::post("/playback", "Open a playback session", playback::open)
             .body("OpenPlayback")
             .returns("PlaybackSession")
@@ -246,6 +266,48 @@ pub fn endpoints() -> Vec<Endpoint> {
         .needs(LIBRARY_MANAGE)
         .body("FileMatch")
         .returns("LibraryFile"),
+        Endpoint::get(
+            "/library/files/{id}/frame",
+            "Picture at a time of the video, as a preview",
+            extras::frame,
+        )
+        .needs(LIBRARY_MANAGE)
+        .query("at: number, slot: ImageSlot")
+        .returns("image/jpeg"),
+        Endpoint::get(
+            "/library/titles/{kind}/{id}",
+            "What was added to a library title, and what it was before",
+            extras::title,
+        )
+        .needs(LIBRARY_MANAGE)
+        .returns("LibraryTitle"),
+        Endpoint::put(
+            "/library/titles/{kind}/{id}",
+            "Change name, texts and people of a library title; empty fields keep the original",
+            extras::save,
+        )
+        .needs(LIBRARY_MANAGE)
+        .body("TitleEdit"),
+        Endpoint::put(
+            "/library/titles/{kind}/{id}/images/{slot}",
+            "Upload a picture (JPEG, PNG or WebP)",
+            extras::upload,
+        )
+        .needs(LIBRARY_MANAGE)
+        .body("image/*"),
+        Endpoint::post(
+            "/library/titles/{kind}/{id}/images/{slot}/frame",
+            "Use a picture out of the video",
+            extras::take,
+        )
+        .needs(LIBRARY_MANAGE)
+        .body("TakeFrame"),
+        Endpoint::delete(
+            "/library/titles/{kind}/{id}/images/{slot}",
+            "Go back to the picture of the catalog or an automatic one",
+            extras::reset,
+        )
+        .needs(LIBRARY_MANAGE),
         Endpoint::get(
             "/library/scan",
             "State of the last scan",

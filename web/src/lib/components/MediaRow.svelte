@@ -4,13 +4,15 @@
 
   interface Props {
     title: string;
+    /** Why the row is here. */
+    note?: string | null;
     items: T[];
     key: (item: T) => string;
     card: Snippet<[T]>;
     wide?: boolean;
     moreHref?: string;
   }
-  let { title, items, key, card, wide = false, moreHref }: Props = $props();
+  let { title, note = null, items, key, card, wide = false, moreHref }: Props = $props();
 
   let list = $state<HTMLUListElement | null>(null);
   let atStart = $state(true);
@@ -45,6 +47,7 @@
       </div>
     {/if}
   </header>
+  {#if note}<p>{note}</p>{/if}
   <ul class={{ 'is-wide': wide }} bind:this={list} {@attach dragScroll} onscroll={measure}>
     {#each items as item (key(item))}<li>{@render card(item)}</li>{/each}
   </ul>
@@ -66,6 +69,11 @@
   header a:hover {
     color: var(--ink);
     text-decoration: underline;
+  }
+  p {
+    margin: 0;
+    padding: 0 var(--s-gutter);
+    color: var(--ink-muted);
   }
   .arrows {
     display: none;

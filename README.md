@@ -6,6 +6,9 @@ media the same way.
 ## Features
 
 - Start page with continue watching, watchlist, library and catalogs; search over all of them.
+- Recommendations made on the server from what a person watched and liked: "Because you watched", picks and
+  about 40 themed rows such as anime or futuristic worlds.
+- Titles of the library get pictures out of their video; name, texts, people and pictures can be changed.
 - Sources come from an [AIOStreams](https://github.com/Viren070/AIOStreams) instance, which keeps
   the accounts, filters and sorting.
 - Media in mounted folders and in a Seafile library is a library: matched to titles, listed first when a title is

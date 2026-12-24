@@ -6,9 +6,11 @@
     reason = "test helpers are not covered by allow-unwrap-in-tests"
 )]
 
-use acheron_core::media::{LOCAL_PREFIX, LibraryFile, MediaKind, TitleSummary};
+use acheron_core::media::{
+    ImageSlot, LOCAL_PREFIX, LibraryFile, MediaKind, TitleEdit, TitleImage, TitleSummary,
+};
 use acheron_core::ports::Store;
-use acheron_core::user::{ApiToken, Preferences, Progress};
+use acheron_core::user::{ApiToken, Opinion, Preferences, Progress};
 use acheron_core::{CoreError, CoreResult};
 use acheron_db::{MIGRATIONS, MemoryStore, PostgresRbacStore, PostgresStore};
 use chrono::{DateTime, Duration, TimeZone, Utc};
@@ -85,6 +87,8 @@ contract!(
     library_round_trip_and_replace,
     library_title_files,
     library_hides_missing_files,
+    title_extras,
+    opinions,
     tokens,
     token_scopes_round_trip,
 );
@@ -135,6 +139,7 @@ fn title(id: &str, name: &str) -> TitleSummary {
         year: Some("2011-2019".into()),
         rating: Some(8.7),
         genres: vec!["Drama".into()],
+        traits: acheron_core::media::Traits::default(),
     }
 }
 
@@ -524,6 +529,96 @@ async fn library_hides_missing_files(store: &dyn Store) {
     store.remove_library_files(&[unmatched.id]).await.unwrap();
     let all = store.library_files_with_missing().await.unwrap();
     assert_eq!(paths(all), ["a.mkv", "c.mkv"]);
+}
+
+async fn title_extras(store: &dyn Store) {
+    let edit = TitleEdit {
+        name: Some("Italy".into()),
+        genres: vec!["Family".into()],
+        ..TitleEdit::default()
+    };
+    let image = |automatic, bytes: &[u8]| TitleImage {
+        content_type: "image/jpeg".into(),
+        bytes: bytes.to_vec(),
+        automatic,
+        updated_at: at(0),
+    };
+    let film = file("Movies", "a.mkv");
+    store.upsert_library_file(&film).await.unwrap();
+    let id = format!("local:{}", film.id);
+    store.save_title_edit(&id, &edit).await.unwrap();
+    store.save_title_edit("tt1", &edit).await.unwrap();
+    let poster = ImageSlot::Poster;
+    store
+        .save_title_image(&id, poster, &image(true, b"scan"))
+        .await
+        .unwrap();
+    store
+        .save_title_image(&id, poster, &image(false, b"mine"))
+        .await
+        .unwrap();
+    // A later scan does not take back what a person chose.
+    store
+        .save_title_image(&id, poster, &image(true, b"scan"))
+        .await
+        .unwrap();
+    let kept = store.title_image(&id, poster).await.unwrap();
+    assert_eq!(
+        (kept.bytes.as_slice(), kept.automatic),
+        (&b"mine"[..], false)
+    );
+    assert_eq!(kept.updated_at, stored(at(0)));
+    assert!(is_not_found(
+        &store.title_image(&id, ImageSlot::Background).await
+    ));
+
+    let extra = store.title_extra(&id).await.unwrap();
+    assert_eq!(extra.edit, edit);
+    assert_eq!(extra.images.len(), 1);
+    let ids: Vec<_> = store
+        .title_extras()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.title_id)
+        .collect();
+    assert_eq!(ids, [id.as_str(), "tt1"]);
+    store
+        .save_title_edit("tt1", &TitleEdit::default())
+        .await
+        .unwrap();
+    store.remove_library_files(&[film.id]).await.unwrap();
+    assert_eq!(store.title_extras().await.unwrap(), []);
+}
+
+async fn opinions(store: &dyn Store) {
+    let opinion = |id: &str, liked, minute| Opinion {
+        title_id: id.into(),
+        kind: MediaKind::Movie,
+        liked,
+        updated_at: at(minute),
+    };
+    store
+        .save_opinion("anna", &opinion("a", true, 0))
+        .await
+        .unwrap();
+    store
+        .save_opinion("anna", &opinion("b", true, 1))
+        .await
+        .unwrap();
+    store
+        .save_opinion("anna", &opinion("a", false, 2))
+        .await
+        .unwrap();
+    let found = store.opinions("anna").await.unwrap();
+    let found: Vec<_> = found
+        .iter()
+        .map(|o| (o.title_id.as_str(), o.liked))
+        .collect();
+    assert_eq!(found, [("a", false), ("b", true)]);
+    assert_eq!(store.opinions("ben").await.unwrap(), []);
+    store.remove_opinion("anna", "a").await.unwrap();
+    assert_eq!(store.opinions("anna").await.unwrap().len(), 1);
 }
 
 async fn tokens(store: &dyn Store) {

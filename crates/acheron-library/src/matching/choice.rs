@@ -158,6 +158,7 @@ mod tests {
             year: (!year.is_empty()).then(|| year.into()),
             rating: None,
             genres: Vec::new(),
+            traits: acheron_core::media::Traits::default(),
         }
     }
 

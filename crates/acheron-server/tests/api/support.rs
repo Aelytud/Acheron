@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use acheron_core::access::{CATALOG, DEFAULT_ACCESS};
 use acheron_core::media::{
-    CatalogInfo, CatalogPage, CatalogQuery, Episode, FileMatch, LibraryFile, MediaKind, ScanStatus,
-    TitleDetail, TitleSummary,
+    CatalogInfo, CatalogPage, CatalogQuery, Episode, FileMatch, ImageSlot, LibraryFile, MediaKind,
+    ScanStatus, TitleDetail, TitleSummary,
 };
 use acheron_core::playback::{
     MediaFacts, PlaybackInput, PlaybackMode, PlaybackRequest, SessionInfo,
@@ -15,7 +15,7 @@ use acheron_core::ports::{Library, MediaBody, Metadata, Player, Store, StreamSou
 use acheron_core::stream::{ResolvedStream, StreamInfo, StreamList, StreamLocation, StreamOrigin};
 use acheron_core::{Config, CoreError, CoreResult};
 use acheron_db::MemoryStore;
-use acheron_server::{AppState, Sessions, SourceCheck, StoreTokenVerifier, router};
+use acheron_server::{AppState, Pool, Sessions, SourceCheck, StoreTokenVerifier, router};
 use async_trait::async_trait;
 use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
@@ -52,6 +52,7 @@ pub fn summary(id: &str, kind: MediaKind, name: &str) -> TitleSummary {
         year: Some("2020".into()),
         rating: None,
         genres: Vec::new(),
+        traits: acheron_core::media::Traits::default(),
     }
 }
 
@@ -378,6 +379,12 @@ impl Player for FakePlayer {
         Ok(info)
     }
 
+    async fn frame(&self, input: &PlaybackInput, at: f64, slot: ImageSlot) -> CoreResult<Vec<u8>> {
+        let mut picture = vec![0xFF, 0xD8, 0xFF];
+        picture.extend(format!("{} {at} {}", source_name(input), slot.as_str()).bytes());
+        Ok(picture)
+    }
+
     async fn info(&self, owner: &str, id: Uuid) -> CoreResult<SessionInfo> {
         let sessions = self.sessions.lock().unwrap();
         sessions
@@ -455,6 +462,8 @@ impl Library for FakeLibrary {
         }
     }
 
+    fn look_for_pictures(&self) {}
+
     async fn set_match(&self, file: Uuid, new: FileMatch) -> CoreResult<LibraryFile> {
         let mut file = self.store.library_file(file).await?;
         file.title_id = new.title_id;
@@ -504,6 +513,7 @@ pub struct TestApp {
     pub player: Arc<FakePlayer>,
     pub library: Arc<FakeLibrary>,
     pub store: Arc<dyn Store>,
+    pub pool: Pool,
 }
 
 pub struct Reply {
@@ -586,6 +596,7 @@ impl TestApp {
             .build()
             .unwrap();
         let server = kronos_http::Server::new(config.server.clone());
+        let pool = Pool::default();
         let state = AppState {
             config: Arc::new(config),
             metadata: metadata.clone(),
@@ -596,6 +607,7 @@ impl TestApp {
             rbac,
             sessions: Sessions::default(),
             source_check: SourceCheck::default(),
+            pool: pool.clone(),
         };
         let router = server.app(auth.install(router(state)));
         let document = request(As::Anonymous, Method::GET, "/openapi.json", None);
@@ -609,6 +621,7 @@ impl TestApp {
             player,
             library,
             store,
+            pool,
         }
     }
 
@@ -616,7 +629,7 @@ impl TestApp {
         let response = self.router.clone().oneshot(request).await.unwrap();
         let (parts, body) = response.into_parts();
         let bytes = to_bytes(body, 1 << 20).await.unwrap();
-        let text = String::from_utf8(bytes.to_vec()).unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
         let headers = format!("{:?}", parts.headers);
         assert!(
             !text.contains(SECRET) && !headers.contains(SECRET),

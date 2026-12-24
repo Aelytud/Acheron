@@ -12,11 +12,12 @@ use acheron_core::ports::{Library, Metadata, Player, Store};
 use acheron_core::{CoreError, CoreResult};
 use async_trait::async_trait;
 use chrono::{TimeDelta, Utc};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::matching::{find_matches, set_title};
+use crate::pictures::take_pictures;
 use crate::plan::planned;
 use crate::scan::{describe, scan};
 use crate::seafile::Seafile;
@@ -58,6 +59,7 @@ pub(crate) struct Inner {
     started: AtomicU64,
     /// Held from reading to writing a file, so that a scan never undoes a match set meanwhile.
     writes: tokio::sync::Mutex<()>,
+    pub pictures: Notify,
 }
 
 impl LibraryService {
@@ -80,6 +82,7 @@ impl LibraryService {
                 status: Mutex::default(),
                 started: AtomicU64::new(0),
                 writes: tokio::sync::Mutex::default(),
+                pictures: Notify::new(),
             }),
             timing: Timing {
                 follow_up_delay: FOLLOW_UP_DELAY,
@@ -111,6 +114,7 @@ impl LibraryService {
             tokio::select! {
                 () = shutdown => {}
                 () = library.scan_regularly(timing) => {}
+                () = take_pictures(&library) => {}
             }
             library.cancelled.send_replace(true);
         })
@@ -247,6 +251,7 @@ impl Inner {
             .filter(|_| !is_first);
         let has_unsettled = scan(self, expired_before).await?;
         self.count_files().await?;
+        self.pictures.notify_one();
         Ok(has_unsettled)
     }
 
@@ -371,6 +376,10 @@ impl Library for LibraryService {
 
     async fn status(&self) -> ScanStatus {
         self.inner.status().clone()
+    }
+
+    fn look_for_pictures(&self) {
+        self.inner.pictures.notify_one();
     }
 
     async fn set_match(&self, file: Uuid, new: FileMatch) -> CoreResult<LibraryFile> {

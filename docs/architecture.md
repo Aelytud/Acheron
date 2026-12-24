@@ -60,6 +60,32 @@ An HLS session starts at the position where playback begins. Seeking outside the
 already there opens a new session at the new position; `offsetSecs` tells the player where second 0
 of the media is in the title.
 
+## Recommendations
+
+`acheron-server/src/recommend` builds the rows of the home page from its own data; nothing about a
+person is sent anywhere.
+
+1. **Pool.** In the background the first pages of every catalog and genre are loaded, some thousand
+   titles, and again after `metadata.cache_secs`.
+2. **Features.** Every title becomes a vector: genres and their pairs, some 35 ideas found in the
+   text (time travel, heist, court), rarer words, directors, cast, origin with anime of its own,
+   era, length. Rare features count more.
+3. **Taste.** Finished films, episodes seen, the watchlist and "Like" count for a title; what was
+   given up, removed from "Continue watching" or marked "Not for me" counts against it. Recent things
+   count more. Similar titles form up to six interests.
+4. **Rows.** Titles are scored by the closest interest, rating, popularity and a little chance that
+   changes daily. Titles too similar to their neighbours move back, and none appears twice.
+   There are rows for single titles ("Because you watched"), for people, and about 40 themes, the
+   ones closest to the taste first and every fourth from further away.
+
+More anime comes from an addon such as Kitsu in `metadata.addons` or in the AIOStreams config.
+
+## Titles of the library
+
+What people add to a library title (name, texts, people, pictures) is stored next to the match and
+laid over the data of the catalog. A scan never changes it. Titles without a poster get one out of
+their video, cut by ffmpeg from a typical picture at the beginning.
+
 ## Why addresses stay on the server
 
 The address of a source usually contains the credentials of the debrid or usenet account, or gives

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use acheron_core::config::PlaybackConfig;
+use acheron_core::media::ImageSlot;
 use acheron_core::playback::{
     MediaFacts, PlaybackInput, PlaybackMode, PlaybackRequest, SessionInfo, SubtitleTrack,
 };
@@ -23,7 +24,7 @@ use crate::decision::{self, Plan, VideoAction};
 use crate::hls::{self, Hls};
 use crate::probe::{self, Media};
 use crate::session::{self, External, Resources, Session, Source};
-use crate::{args, direct, language, process, subtitles};
+use crate::{args, direct, frame, language, process, subtitles};
 
 /// Opening ends before the default request timeout of the server (30 s), so that the user gets a
 /// reason instead of a timeout.
@@ -520,6 +521,16 @@ impl Player for FfmpegPlayer {
             Source::Hls(hls) => hls.serve(name).await,
             Source::Direct { .. } => Err(CoreError::NotFound("segment".into())),
         }
+    }
+
+    async fn frame(
+        &self,
+        input: &PlaybackInput,
+        at_secs: f64,
+        slot: ImageSlot,
+    ) -> CoreResult<Vec<u8>> {
+        let _probe = self.probes.acquire().await.map_err(anyhow::Error::from)?;
+        frame::frame(&self.config.ffmpeg, input, at_secs, slot).await
     }
 
     async fn subtitle(&self, owner: &str, id: Uuid, track: u32) -> CoreResult<String> {

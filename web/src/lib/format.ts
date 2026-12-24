@@ -4,7 +4,7 @@ const DASH = /\s*[-\u2013\u2014]\s*/;
 export function yearText(year: string | null): string {
   if (!year) return '';
   const [from = '', to = ''] = year.split(DASH);
-  if (!DASH.test(year) || from === to) return from;
+  if (!DASH.test(year) || from === to) return from.replace(/^since/, 'Since');
   return to ? `${from} to ${to}` : `Since ${from}`;
 }
 

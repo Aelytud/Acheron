@@ -43,6 +43,16 @@ pub struct WatchlistEntry {
     pub added_at: DateTime<Utc>,
 }
 
+/// "Like" or "Not for me".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Opinion {
+    pub title_id: String,
+    pub kind: MediaKind,
+    pub liked: bool,
+    pub updated_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct Preferences {

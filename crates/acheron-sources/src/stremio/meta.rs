@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use acheron_core::media::{Episode, MediaKind, TitleDetail, TitleSummary};
+use acheron_core::media::{Episode, MediaKind, TitleDetail, TitleSummary, Traits};
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde_json::Value;
 
@@ -113,6 +113,18 @@ fn summary(meta: &Value, kind: MediaKind) -> Option<TitleSummary> {
             .and_then(|rating| rating.parse().ok())
             .filter(|rating| *rating > 0.0 && *rating <= 10.0),
         genres: people(meta, &["genres", "genre"], "Genres"),
+        traits: Traits {
+            cast: people(meta, &["cast"], "Cast"),
+            directors: people(meta, &["director", "directors"], "Directors"),
+            countries: json::text(meta, &["country"]).map_or_default(|names| {
+                names
+                    .split(',')
+                    .map(|name| name.trim().to_owned())
+                    .filter(|name| !name.is_empty())
+                    .collect()
+            }),
+            minutes: runtime(&meta["runtime"]).and_then(|text| minutes(&text)),
+        },
     })
 }
 
@@ -161,6 +173,32 @@ fn runtime(value: &Value) -> Option<String> {
         Value::String(s) if !s.trim().is_empty() => Some(text::plain_dashes(s.trim())),
         _ => None,
     }
+}
+
+/// `119 min` and `1h 59min` as 119.
+fn minutes(runtime: &str) -> Option<u16> {
+    let mut total = 0;
+    let mut number = None;
+    for c in runtime.chars() {
+        if let Some(digit) = c.to_digit(10) {
+            number = Some(
+                number
+                    .unwrap_or(0_u32)
+                    .checked_mul(10)?
+                    .checked_add(digit)?,
+            );
+        } else if let Some(value) = number.filter(|_| c.is_alphabetic()) {
+            total += if c == 'h' {
+                value.checked_mul(60)?
+            } else {
+                value
+            };
+            number = None;
+        }
+    }
+    u16::try_from(total + number.unwrap_or(0))
+        .ok()
+        .filter(|minutes| *minutes > 0)
 }
 
 fn trailer(meta: &Value) -> Option<String> {
@@ -237,6 +275,19 @@ mod tests {
             ("–", None),
         ] {
             assert_eq!(normalise_years(upstream).as_deref(), expected, "{upstream}");
+        }
+    }
+
+    #[test]
+    fn runtimes_become_minutes() {
+        for (text, expected) in [
+            ("119 min", Some(119)),
+            ("1h 59min", Some(119)),
+            ("2h", Some(120)),
+            ("24", Some(24)),
+            ("unknown", None),
+        ] {
+            assert_eq!(minutes(text), expected, "{text}");
         }
     }
 

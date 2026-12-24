@@ -97,6 +97,7 @@
           "https://v3-cinemeta.strem.io/manifest.json"
         ],
         "cache_secs": 21600,
+        "recommendations": true,
         "timeout_secs": 10
       }
     },
@@ -596,6 +597,11 @@
           "format": "uint64",
           "default": 21600,
           "minimum": 0
+        },
+        "recommendations": {
+          "description": "Load the first pages of every catalog and genre in the background, for the personal and\nthemed rows of the home page. Without it the home page shows the catalogs as they are.",
+          "type": "boolean",
+          "default": true
         },
         "timeout_secs": {
           "type": "integer",

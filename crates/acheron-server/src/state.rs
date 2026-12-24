@@ -4,6 +4,7 @@ use acheron_core::Config;
 use acheron_core::ports::{Library, Metadata, Player, Store, StreamSource};
 use kronos_rbac::RbacService;
 
+use crate::recommend::Pool;
 use crate::sessions::Sessions;
 use crate::source_check::SourceCheck;
 
@@ -20,4 +21,6 @@ pub struct AppState {
     /// What is being played in the open playback sessions.
     pub sessions: Sessions,
     pub source_check: SourceCheck,
+    /// Titles that can be recommended.
+    pub pool: Pool,
 }
