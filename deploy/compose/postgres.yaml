@@ -1,0 +1,18 @@
+# Local PostgreSQL for development (optional: without database.url Acheron keeps everything in
+# memory):
+#   docker compose -f deploy/compose/postgres.yaml up -d
+#   ACHERON_DATABASE__URL=postgres://acheron:acheron@127.0.0.1:5432/acheron
+services:
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    environment:
+      POSTGRES_DB: acheron
+      POSTGRES_USER: acheron
+      POSTGRES_PASSWORD: acheron
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U acheron -d acheron"]
+      interval: 5s
+volumes:
+  postgres-data: {}

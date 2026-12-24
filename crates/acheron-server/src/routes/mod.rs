@@ -1,0 +1,293 @@
+//! The endpoints. One table describes them for the router and for the `OpenAPI` document, so
+//! neither can miss one the other has.
+
+mod catalogs;
+mod history;
+mod home;
+mod library;
+mod opening;
+mod playback;
+mod preferences;
+mod system;
+mod titles;
+mod tokens;
+mod watchlist;
+
+use acheron_core::access::{LIBRARY_MANAGE, LIBRARY_READ, SYSTEM_READ};
+use axum::Router;
+use axum::handler::Handler;
+use axum::http::{Method, StatusCode};
+use axum::routing::{MethodRouter, delete, get, post, put};
+use kronos_http::Json;
+use serde::Serialize;
+
+use crate::openapi;
+use crate::state::AppState;
+
+/// List response of the platform.
+#[derive(Debug, Serialize)]
+struct Items<T> {
+    items: Vec<T>,
+}
+
+/// An endpoint with its description; types in the notation of [`openapi`].
+pub struct Endpoint {
+    pub method: Method,
+    /// Below `/api/v1`.
+    pub path: &'static str,
+    pub summary: &'static str,
+    /// Needed besides `media.watch`. The handler checks it.
+    pub permission: Option<&'static str>,
+    pub query: &'static str,
+    pub body: &'static str,
+    pub status: StatusCode,
+    /// Type or media type of the answer, empty for none.
+    pub result: &'static str,
+    handler: MethodRouter<AppState>,
+}
+
+impl Endpoint {
+    fn new(
+        method: Method,
+        path: &'static str,
+        summary: &'static str,
+        handler: MethodRouter<AppState>,
+    ) -> Self {
+        Self {
+            method,
+            path,
+            summary,
+            permission: None,
+            query: "",
+            body: "",
+            status: StatusCode::NO_CONTENT,
+            result: "",
+            handler,
+        }
+    }
+
+    fn get<H: Handler<T, AppState>, T: 'static>(
+        path: &'static str,
+        summary: &'static str,
+        handler: H,
+    ) -> Self {
+        Self::new(Method::GET, path, summary, get(handler))
+    }
+
+    fn post<H: Handler<T, AppState>, T: 'static>(
+        path: &'static str,
+        summary: &'static str,
+        handler: H,
+    ) -> Self {
+        Self::new(Method::POST, path, summary, post(handler))
+    }
+
+    fn put<H: Handler<T, AppState>, T: 'static>(
+        path: &'static str,
+        summary: &'static str,
+        handler: H,
+    ) -> Self {
+        Self::new(Method::PUT, path, summary, put(handler))
+    }
+
+    fn delete<H: Handler<T, AppState>, T: 'static>(
+        path: &'static str,
+        summary: &'static str,
+        handler: H,
+    ) -> Self {
+        Self::new(Method::DELETE, path, summary, delete(handler))
+    }
+
+    fn needs(mut self, permission: &'static str) -> Self {
+        self.permission = Some(permission);
+        self
+    }
+
+    fn query(mut self, fields: &'static str) -> Self {
+        self.query = fields;
+        self
+    }
+
+    fn body(mut self, body: &'static str) -> Self {
+        self.body = body;
+        self
+    }
+
+    fn returns(mut self, result: &'static str) -> Self {
+        self.status = StatusCode::OK;
+        self.result = result;
+        self
+    }
+
+    fn status(mut self, status: StatusCode) -> Self {
+        self.status = status;
+        self
+    }
+
+    pub fn full_path(&self) -> String {
+        format!("/api/v1{}", self.path)
+    }
+}
+
+pub fn endpoints() -> Vec<Endpoint> {
+    vec![
+        Endpoint::get(
+            "/instance",
+            "Name and abilities of the server",
+            system::instance,
+        )
+        .returns("Instance"),
+        Endpoint::get(
+            "/status",
+            "State of sources, library and playback",
+            system::status,
+        )
+        .needs(SYSTEM_READ)
+        .returns("Status"),
+        Endpoint::get("/home", "Home page", home::home).returns("Home"),
+        Endpoint::delete(
+            "/home/continue/{titleId}",
+            "Take a title out of Continue watching until it is watched again",
+            home::hide,
+        ),
+        Endpoint::get("/catalogs", "Catalogs of the addons", catalogs::list)
+            .returns("{items: CatalogInfo[]}"),
+        Endpoint::get("/catalogs/{id}", "One page of a catalog", catalogs::page)
+            .query("genre?: string, skip?: int")
+            .returns("CatalogPage"),
+        Endpoint::get(
+            "/search",
+            "Search titles, those of the library first",
+            catalogs::search,
+        )
+        .query("q: string")
+        .returns("{items: TitleSummary[]}"),
+        Endpoint::get(
+            "/titles/{kind}/{id}",
+            "Title with your progress",
+            titles::detail,
+        )
+        .returns("TitlePage"),
+        Endpoint::get(
+            "/titles/{kind}/{id}/streams",
+            "Sources of a video, files of the library first",
+            titles::streams,
+        )
+        .query("videoId: string")
+        .returns("{items: StreamInfo[], errors: string[]}"),
+        Endpoint::put(
+            "/titles/{kind}/{id}/watched",
+            "Mark videos as watched, or remove their progress",
+            titles::set_watched,
+        )
+        .body("Watched"),
+        Endpoint::post("/playback", "Open a playback session", playback::open)
+            .body("OpenPlayback")
+            .returns("PlaybackSession")
+            .status(StatusCode::CREATED),
+        Endpoint::get("/playback/{id}", "Playback session", playback::session)
+            .returns("PlaybackSession"),
+        Endpoint::delete("/playback/{id}", "End a playback session", playback::close),
+        Endpoint::post(
+            "/playback/{id}/progress",
+            "Report the position and keep the session open",
+            playback::progress,
+        )
+        .body("ProgressReport"),
+        Endpoint::get(
+            "/playback/{id}/file",
+            "Media of a direct session, with range requests",
+            playback::file,
+        )
+        .returns("video/*"),
+        Endpoint::get(
+            "/playback/{id}/hls/{name}",
+            "Playlist (index.m3u8) and segments of an HLS session",
+            playback::hls,
+        )
+        .returns("application/vnd.apple.mpegurl"),
+        Endpoint::get(
+            "/playback/{id}/subtitles/{track}",
+            "Subtitles as WebVTT",
+            playback::subtitle,
+        )
+        .returns("text/vtt"),
+        Endpoint::get("/watchlist", "Your watchlist", watchlist::list)
+            .returns("{items: WatchlistEntry[]}"),
+        Endpoint::put("/watchlist/{kind}/{id}", "Add a title", watchlist::add)
+            .returns("WatchlistEntry"),
+        Endpoint::delete(
+            "/watchlist/{kind}/{id}",
+            "Remove a title",
+            watchlist::remove,
+        ),
+        Endpoint::get("/history", "What you watched, newest first", history::list)
+            .query("limit?: int, cursor?: string")
+            .returns("{items: Progress[], nextCursor: string?}"),
+        Endpoint::delete(
+            "/history/{titleId}",
+            "Remove a title or one video from the history",
+            history::remove,
+        )
+        .query("videoId?: string"),
+        Endpoint::get("/preferences", "Your preferences", preferences::get).returns("Preferences"),
+        Endpoint::put("/preferences", "Save your preferences", preferences::save)
+            .body("Preferences")
+            .returns("Preferences"),
+        Endpoint::get("/library/files", "Files of the library", library::files)
+            .needs(LIBRARY_READ)
+            .query("state?: FileState")
+            .returns("{items: LibraryFile[]}"),
+        Endpoint::put(
+            "/library/files/{id}/match",
+            "Correct which title a file belongs to",
+            library::set_match,
+        )
+        .needs(LIBRARY_MANAGE)
+        .body("FileMatch")
+        .returns("LibraryFile"),
+        Endpoint::get(
+            "/library/scan",
+            "State of the last scan",
+            library::scan_status,
+        )
+        .needs(LIBRARY_READ)
+        .returns("ScanStatus"),
+        Endpoint::post("/library/scan", "Start a scan", library::start_scan)
+            .needs(LIBRARY_MANAGE)
+            .status(StatusCode::ACCEPTED),
+        Endpoint::get("/tokens", "Your API tokens", tokens::list)
+            .returns("{tokens: ApiTokenRecord[]}"),
+        Endpoint::post(
+            "/tokens",
+            "Create an API token, shown only in this answer",
+            tokens::create,
+        )
+        .body("CreateToken")
+        .returns("{token: string, record: ApiTokenRecord}")
+        .status(StatusCode::CREATED),
+        Endpoint::delete("/tokens/{id}", "Revoke an API token", tokens::remove),
+    ]
+}
+
+/// Builds the API router (wrap it with `Auth::install` and serve it with `kronos_http::Server`).
+pub fn router(state: AppState) -> Router {
+    let rbac = state.rbac.clone();
+    let endpoints = endpoints();
+    let document = openapi::document(&endpoints);
+    endpoints
+        .into_iter()
+        .fold(Router::new(), |router, endpoint| {
+            router.route(&endpoint.full_path(), endpoint.handler)
+        })
+        .with_state(state)
+        // Public like in the other apps: it describes the API and holds no data.
+        .route(
+            "/api/v1/openapi.json",
+            get(move || {
+                let document = document.clone();
+                async move { Json(document) }
+            }),
+        )
+        .merge(kronos_rbac::router(rbac))
+}

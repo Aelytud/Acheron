@@ -1,0 +1,11 @@
+//! The production stack (Kronos middleware, auth, RBAC, routes) on fakes of all ports.
+#![allow(clippy::unwrap_used)]
+
+mod access;
+mod browse;
+mod library;
+mod openapi;
+mod personal;
+mod playback;
+mod support;
+mod tokens;

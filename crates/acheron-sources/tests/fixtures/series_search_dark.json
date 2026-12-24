@@ -1,0 +1,59 @@
+{
+ "metas": [
+  {
+   "id": "tt5753856",
+   "imdb_id": "tt5753856",
+   "type": "series",
+   "name": "Dark",
+   "releaseInfo": "2017",
+   "poster": "https://images.metahub.space/poster/small/tt5753856/img",
+   "background": "https://images.metahub.space/background/medium/tt5753856/img",
+   "behaviorHints": {
+    "defaultVideoId": null,
+    "hasScheduledVideos": true
+   }
+  },
+  {
+   "id": "tt19231492",
+   "imdb_id": "tt19231492",
+   "type": "series",
+   "name": "Dark Matter",
+   "releaseInfo": "2024",
+   "poster": "https://images.metahub.space/poster/small/tt19231492/img",
+   "background": "https://images.metahub.space/background/medium/tt19231492/img",
+   "behaviorHints": {
+    "defaultVideoId": null,
+    "hasScheduledVideos": true
+   }
+  },
+  {
+   "id": "tt26576161",
+   "imdb_id": "tt26576161",
+   "type": "series",
+   "name": "The Terminal List: Dark Wolf",
+   "releaseInfo": "2025",
+   "poster": "https://images.metahub.space/poster/small/tt26576161/img",
+   "background": "https://images.metahub.space/background/medium/tt26576161/img",
+   "behaviorHints": {
+    "defaultVideoId": null,
+    "hasScheduledVideos": true
+   }
+  },
+  {
+   "id": "tt15017118",
+   "imdb_id": "tt15017118",
+   "type": "series",
+   "name": "Dark Winds",
+   "releaseInfo": "2022",
+   "poster": "https://images.metahub.space/poster/small/tt15017118/img",
+   "background": "https://images.metahub.space/background/medium/tt15017118/img",
+   "behaviorHints": {
+    "defaultVideoId": null,
+    "hasScheduledVideos": true
+   }
+  }
+ ],
+ "cacheMaxAge": 86400,
+ "staleRevalidate": 3600,
+ "staleError": 604800
+}

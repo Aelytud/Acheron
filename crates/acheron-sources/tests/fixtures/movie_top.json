@@ -1,0 +1,173 @@
+{
+ "metas": [
+  {
+   "imdb_id": "tt18270542",
+   "name": "Ray Gunn",
+   "type": "movie",
+   "country": "United States, Spain",
+   "description": "The film is a passion project of Bird's that he's being trying to make for nearly 30 years. Originally created alongside Matthew Robbins, it's reportedly the story of the last human private detective, Raymund Gunn, in a future wor...",
+   "director": [
+    "Brad Bird"
+   ],
+   "genre": [
+    "Animation",
+    "Family",
+    "Sci-Fi"
+   ],
+   "imdbRating": "",
+   "released": null,
+   "year": "2026",
+   "poster": "https://images.metahub.space/poster/small/tt18270542/img",
+   "runtime": "120 min",
+   "trailers": [
+    {
+     "source": "oAmCTknTA6I",
+     "type": "Trailer"
+    },
+    {
+     "source": "VL-xjzQFWsY",
+     "type": "Trailer"
+    }
+   ],
+   "cast": [],
+   "logo": "https://images.metahub.space/logo/medium/tt18270542/img",
+   "background": "https://images.metahub.space/background/medium/tt18270542/img",
+   "id": "tt18270542",
+   "genres": [
+    "Animation",
+    "Family",
+    "Sci-Fi"
+   ],
+   "releaseInfo": "2026",
+   "trailerStreams": [
+    {
+     "title": "Ray Gunn",
+     "ytId": "oAmCTknTA6I"
+    },
+    {
+     "title": "Ray Gunn",
+     "ytId": "VL-xjzQFWsY"
+    }
+   ],
+   "behaviorHints": {
+    "defaultVideoId": "tt18270542",
+    "hasScheduledVideos": false
+   }
+  },
+  {
+   "imdb_id": "tt1160419",
+   "type": "movie",
+   "name": "Dune",
+   "cast": [
+    "Timothée Chalamet",
+    "Rebecca Ferguson",
+    "Zendaya"
+   ],
+   "country": "Canada, United States",
+   "description": "Paul Atreides arrives on Arrakis after his father accepts the stewardship of the dangerous planet. However, chaos ensues after a betrayal as forces clash to control melange, a precious resource.",
+   "director": [
+    "Denis Villeneuve"
+   ],
+   "genre": [
+    "Action",
+    "Adventure",
+    "Drama"
+   ],
+   "imdbRating": "8.0",
+   "released": "2021-10-22T00:00:00.000Z",
+   "year": "2021",
+   "trailers": [
+    {
+     "source": "w0HgHet0sxg",
+     "type": "Trailer"
+    },
+    {
+     "source": "8g18jFHCLXk",
+     "type": "Trailer"
+    },
+    {
+     "source": "n9xhJrPXop4",
+     "type": "Trailer"
+    }
+   ],
+   "poster": "https://images.metahub.space/poster/small/tt1160419/img",
+   "background": "https://images.metahub.space/background/medium/tt1160419/img",
+   "logo": "https://images.metahub.space/logo/medium/tt1160419/img",
+   "runtime": "155 min",
+   "id": "tt1160419",
+   "genres": [
+    "Action",
+    "Adventure",
+    "Drama"
+   ],
+   "releaseInfo": "2021",
+   "trailerStreams": [
+    {
+     "title": "Dune",
+     "ytId": "w0HgHet0sxg"
+    },
+    {
+     "title": "Dune",
+     "ytId": "8g18jFHCLXk"
+    },
+    {
+     "title": "Dune",
+     "ytId": "n9xhJrPXop4"
+    }
+   ],
+   "behaviorHints": {
+    "defaultVideoId": "tt1160419",
+    "hasScheduledVideos": false
+   }
+  },
+  {
+   "imdb_id": "tt38973703",
+   "name": "En nombre de otro",
+   "type": "movie",
+   "cast": [
+    "Josep Maria Alejandre",
+    "Mario Casas",
+    "Eduard Fernández"
+   ],
+   "country": "Spain",
+   "director": [
+    "Oriol Paulo"
+   ],
+   "genre": [
+    "Thriller"
+   ],
+   "imdbRating": "",
+   "released": null,
+   "year": "2026",
+   "poster": "https://images.metahub.space/poster/small/tt38973703/img",
+   "runtime": "126 min",
+   "trailers": [
+    {
+     "source": "drVqSxPSa6w",
+     "type": "Trailer"
+    }
+   ],
+   "background": "https://images.metahub.space/background/medium/tt38973703/img",
+   "logo": "https://images.metahub.space/logo/medium/tt38973703/img",
+   "id": "tt38973703",
+   "genres": [
+    "Thriller"
+   ],
+   "releaseInfo": "2026",
+   "trailerStreams": [
+    {
+     "title": "En nombre de otro",
+     "ytId": "drVqSxPSa6w"
+    }
+   ],
+   "behaviorHints": {
+    "defaultVideoId": "tt38973703",
+    "hasScheduledVideos": false
+   }
+  }
+ ],
+ "hasMore": true,
+ "cacheMaxAge": 14400,
+ "staleRevalidate": 3600,
+ "staleError": 3600
+}

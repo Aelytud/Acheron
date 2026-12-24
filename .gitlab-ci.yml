@@ -1,0 +1,85 @@
+# Standard Kronos pipeline (mirrors .github/workflows/ci.yml; source: KronosUI/template).
+stages: [verify]
+
+variables:
+  APP: acheron
+  CARGO_HOME: $CI_PROJECT_DIR/.cargo
+
+# The same static build as in the server image, so the tests cover what is shipped.
+ffmpeg:
+  stage: verify
+  image:
+    name: gcr.io/go-containerregistry/crane:debug
+    entrypoint: [""]
+  script:
+    - image=$(sed -n 's/^FROM \(.*static-ffmpeg@[^ ]*\) AS ffmpeg$/\1/p' Dockerfile)
+    - mkdir -p .ffmpeg
+    - crane export --platform linux/amd64 "$image" - | tar -x -C .ffmpeg -f - ffmpeg ffprobe
+  artifacts:
+    paths: [.ffmpeg]
+    expire_in: 1 day
+
+rust:
+  stage: verify
+  needs: [ffmpeg]
+  image: rust:1.100-bookworm
+  cache:
+    key: cargo-$CI_COMMIT_REF_SLUG
+    paths: [.cargo/registry, target]
+  # The store tests run against a real PostgreSQL.
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+  variables:
+    POSTGRES_USER: ci
+    POSTGRES_PASSWORD: ci
+    POSTGRES_DB: ci
+    ACHERON_TEST_DATABASE_URL: postgres://ci:ci@postgres:5432/ci
+    ACHERON_AUTH__SESSION__SECRET: ci-placeholder-secret-ci-placeholder-secret
+    ACHERON_AIOSTREAMS__PASSWORD: ci-placeholder
+  before_script:
+    - install -m 755 .ffmpeg/ffmpeg .ffmpeg/ffprobe /usr/local/bin/
+    - rustup component add rustfmt clippy
+  script:
+    - cargo fmt --all -- --check
+    - cargo clippy --workspace --all-targets --locked -- -D warnings
+    - cargo test --workspace --locked
+    - for f in examples/*.yaml; do cargo run -q --bin "$APP" -- validate-config --config "$f"; done
+    - cargo run -q --bin "$APP" -- schema --output "docs/$APP.schema.json"
+    - git diff --exit-code "docs/$APP.schema.json"
+
+deny:
+  stage: verify
+  image: rust:1.100-bookworm
+  script:
+    - cargo install --locked cargo-deny
+    - cargo deny check
+
+web:
+  stage: verify
+  image: node:24-alpine
+  before_script:
+    - cd web
+  script:
+    - npm ci
+    - npm run check
+    - npm run lint:kronos
+    - npm test
+    - npm run build
+
+helm:
+  stage: verify
+  image:
+    name: alpine/helm:3.17.3
+    entrypoint: [""]
+  script:
+    - helm lint --strict "deploy/charts/$APP"
+    - >
+      helm template ci "deploy/charts/$APP"
+      --set secrets.existingSecret=ci
+      --set ingress.enabled=true --set gatewayApi.enabled=true
+      --set networkPolicy.enabled=true --set metrics.serviceMonitor.enabled=true
+      --set cache.persistence.enabled=true
+      --set "library.mounts[0].name=media" --set "library.mounts[0].mountPath=/media"
+      --set "library.mounts[0].existingClaim=media"
+      > /dev/null

@@ -1,0 +1,33 @@
+[package]
+name = "acheron-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+acheron-core.workspace = true
+acheron-sources.workspace = true
+acheron-playback.workspace = true
+acheron-library.workspace = true
+acheron-db.workspace = true
+acheron-server.workspace = true
+kronos-auth.workspace = true
+kronos-config.workspace = true
+kronos-http.workspace = true
+kronos-telemetry.workspace = true
+kronos-db.workspace = true
+kronos-rbac.workspace = true
+tokio.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+
+[[bin]]
+name = "acheron"
+path = "src/main.rs"
+
+[lints]
+workspace = true

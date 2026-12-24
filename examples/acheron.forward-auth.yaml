@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../docs/acheron.schema.json
+# Behind the Authentik proxy outpost (forward auth).
+# Optional secret: ACHERON_AUTH__FORWARD_AUTH__SHARED_SECRET
+
+server:
+  request_timeout_secs: 60
+  public_url: "https://acheron.example.com"
+  trusted_proxies: ["10.42.0.0/16"]
+
+auth:
+  roles:
+    admin: [admins]
+  forward_auth:
+    enabled: true
+    trusted_proxies: ["10.42.0.0/16"]
+
+# Secret: ACHERON_AIOSTREAMS__PASSWORD
+aiostreams:
+  url: "http://aiostreams.aiostreams.svc"
+  uuid: 00000000-0000-0000-0000-000000000000
+
+library:
+  folders:
+    - { name: Movies, path: /media/movies }
+    - { name: Series, path: /media/series }
+
+playback:
+  cache_dir: /cache

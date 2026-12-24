@@ -1,0 +1,143 @@
+{
+ "meta": {
+  "cast": [
+   "Emilia Clarke",
+   "Peter Dinklage",
+   "Kit Harington"
+  ],
+  "country": "United States, United Kingdom",
+  "description": "Nine noble families vie for control of Westeros and the Iron Throne, while an ancient threat beyond The Wall begins to stir.",
+  "director": null,
+  "genre": [
+   "Drama",
+   "Fantasy"
+  ],
+  "imdbRating": "9.2",
+  "imdb_id": "tt0944947",
+  "name": "Game of Thrones",
+  "poster": "https://images.metahub.space/poster/small/tt0944947/img",
+  "released": "2011-04-17T00:00:00.000Z",
+  "runtime": "57 min",
+  "status": "Ended",
+  "type": "series",
+  "year": "2011–2019",
+  "background": "https://images.metahub.space/background/medium/tt0944947/img",
+  "logo": "https://images.metahub.space/logo/medium/tt0944947/img",
+  "trailers": [
+   {
+    "source": "KPLWWIOCOOQ",
+    "type": "Trailer"
+   },
+   {
+    "source": "BpJYNVhGf1s",
+    "type": "Trailer"
+   }
+  ],
+  "id": "tt0944947",
+  "genres": [
+   "Drama",
+   "Fantasy"
+  ],
+  "releaseInfo": "2011–2019",
+  "videos": [
+   {
+    "name": "Inside Game of Thrones",
+    "season": 0,
+    "number": 1,
+    "firstAired": "2010-12-06T05:00:00.000Z",
+    "tvdb_id": 3226241,
+    "rating": "0",
+    "overview": "A short look into the film-making process for the production Game of Thrones",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/0/1/w780.jpg",
+    "id": "tt0944947:0:1",
+    "released": "2010-12-06T05:00:00.000Z",
+    "episode": 1,
+    "description": "A short look into the film-making process for the production Game of Thrones"
+   },
+   {
+    "name": "Winter Is Coming",
+    "season": 1,
+    "number": 1,
+    "firstAired": "2011-04-18T05:00:00.000Z",
+    "tvdb_id": 3254641,
+    "rating": "0",
+    "overview": "Lord Ned Stark is troubled by disturbing reports form a Night's Watch deserter; King Robert arrives at Winterfell.",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/1/1/w780.jpg",
+    "id": "tt0944947:1:1",
+    "released": "2011-04-18T05:00:00.000Z",
+    "episode": 1,
+    "description": "Lord Ned Stark is troubled by disturbing reports form a Night's Watch deserter; King Robert arrives at Winterfell."
+   },
+   {
+    "name": "The Kingsroad",
+    "season": 1,
+    "number": 2,
+    "firstAired": "2011-04-25T05:00:00.000Z",
+    "tvdb_id": 3436411,
+    "rating": "0",
+    "overview": "The Lannisters plot to ensure Bran's silence; Jon and Tyrion head to the Wall; Ned faces a family crisis en route to King's Landing.",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/1/2/w780.jpg",
+    "id": "tt0944947:1:2",
+    "released": "2011-04-25T05:00:00.000Z",
+    "episode": 2,
+    "description": "The Lannisters plot to ensure Bran's silence; Jon and Tyrion head to the Wall; Ned faces a family crisis en route to King's Landing."
+   },
+   {
+    "name": "The North Remembers",
+    "season": 2,
+    "number": 1,
+    "firstAired": "2012-04-02T05:00:00.000Z",
+    "tvdb_id": 4161693,
+    "rating": "0",
+    "overview": "Tyrion arrives to save Joffrey's crown from threats old and new; Daenerys searches for allies and water in the Red Waste.",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/2/1/w780.jpg",
+    "id": "tt0944947:2:1",
+    "released": "2012-04-02T05:00:00.000Z",
+    "episode": 1,
+    "description": "Tyrion arrives to save Joffrey's crown from threats old and new; Daenerys searches for allies and water in the Red Waste."
+   },
+   {
+    "name": "The Night Lands",
+    "season": 2,
+    "number": 2,
+    "firstAired": "2012-04-09T05:00:00.000Z",
+    "tvdb_id": 4245771,
+    "rating": "0",
+    "overview": "Arya shares a secret with a familiar recruit; a scout returns to Dany with disturbing news; Theon comes home to the Iron Islands.",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/2/2/w780.jpg",
+    "id": "tt0944947:2:2",
+    "released": "2012-04-09T05:00:00.000Z",
+    "episode": 2,
+    "description": "Arya shares a secret with a familiar recruit; a scout returns to Dany with disturbing news; Theon comes home to the Iron Islands."
+   },
+   {
+    "name": "The Iron Throne",
+    "season": 8,
+    "number": 6,
+    "firstAired": "2019-05-20T05:00:00.000Z",
+    "tvdb_id": 7121405,
+    "rating": "0",
+    "overview": "The fate of the Seven Kingdoms is at stake as the final chapter of Game of Thrones is written.",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/8/6/w780.jpg",
+    "id": "tt0944947:8:6",
+    "released": "2019-05-20T05:00:00.000Z",
+    "episode": 6,
+    "description": "The fate of the Seven Kingdoms is at stake as the final chapter of Game of Thrones is written."
+   }
+  ],
+  "trailerStreams": [
+   {
+    "title": "Game of Thrones",
+    "ytId": "KPLWWIOCOOQ"
+   },
+   {
+    "title": "Game of Thrones",
+    "ytId": "BpJYNVhGf1s"
+   }
+  ],
+  "behaviorHints": {
+   "defaultVideoId": null,
+   "hasScheduledVideos": true
+  }
+ }
+}

@@ -1,0 +1,106 @@
+# Architecture
+
+Acheron is one Rust binary with the API and the playback, plus a SvelteKit SPA. Platform concerns
+(HTTP stack, sign-in, access groups, config loading, telemetry, error format, database pool) come
+from the shared Kronos crates; see
+[KronosUI/docs/platform](https://github.com/Aelytud/KronosUI/tree/main/docs/platform).
+
+```text
+             ┌──────────── ingress (same host) ─────────────┐
+   browser ──┤  /api/*  → acheron (server :8080)            │
+             │  /*      → acheron-web (nginx :8080, SPA)    │
+             └──────────────────────────────────────────────┘
+   acheron ──► AIOStreams         sources of a title
+           ──► metadata addons    catalogs, titles, episodes
+           ──► media hosts        the video itself, through ffmpeg or the relay
+           ──► /media (read only) library
+           ──► PostgreSQL         progress, watchlist, preferences, library matches, tokens
+   Prometheus ──► acheron :9090 /metrics, kubelet ──► :9090 /healthz /readyz
+```
+
+## Crates
+
+| Crate | Responsibility |
+| --- | --- |
+| `acheron-core` | `Config` with validation, domain types, permissions, the traits below |
+| `acheron-sources` | AIOStreams client (`StreamSource`), Stremio addons (`Metadata`) |
+| `acheron-playback` | Playback sessions, ffmpeg and ffprobe, relay of unchanged files (`Player`) |
+| `acheron-library` | Scan of the folders, file names, matching (`Library`) |
+| `acheron-db` | `Store` in memory and in PostgreSQL |
+| `acheron-server` | `/api/v1` routes, picks the source, maps errors |
+| `acheron-cli` | `acheron` binary: puts the parts together, subcommands |
+
+The crates know each other only through the traits in `acheron-core/src/ports.rs`. Sources, library,
+playback and store can be tested on their own.
+
+## From the click to the picture
+
+1. The title page loads the title from the metadata addons, with progress and the episodes that are
+   in the library.
+2. Play sends `POST /api/v1/playback` with the video id and what the browser can decode, measured in
+   the browser. Without a chosen source the server picks one: a library file, then a source of the
+   same kind as last time, then the first of AIOStreams.
+3. The server looks up the address of the source, reads the file with ffprobe and chooses the mode.
+4. The answer contains the address of the session (`/api/v1/playback/{id}/...`), audio tracks,
+   subtitles, chapters and the next episode.
+5. The browser reports the position regularly. That saves the progress and keeps the session alive.
+   Without a sign of life it ends after `playback.idle_timeout_secs`, ffmpeg stops and its segments
+   are deleted.
+
+### Playback modes
+
+| Mode | When | What happens | Load |
+| --- | --- | --- | --- |
+| `direct` | The browser can play the file as it is | Bytes are passed on, with range requests | very low |
+| `remux` | The browser can decode the picture, but not the container or the sound, or another audio track is wanted | HLS, picture copied, sound converted if needed | low |
+| `transcode` | The browser cannot decode the picture, or the height is limited | HLS, picture converted to H.264, HDR to SDR | several cores |
+
+An HLS session starts at the position where playback begins. Seeking outside the part that is
+already there opens a new session at the new position; `offsetSecs` tells the player where second 0
+of the media is in the title.
+
+## Why addresses stay on the server
+
+The address of a source usually contains the credentials of the debrid or usenet account, or gives
+access to the file without any login. The browser therefore only gets an opaque stream id and the
+address of its own session. All video passes through Acheron:
+
+- Nobody can copy an account out of the browser, and addresses are not logged or shown in errors.
+- The service sees one address, that of the server, no matter who is watching from where.
+- A session belongs to the person who opened it. For everyone else it does not exist.
+- The price is bandwidth: every stream uses the connection of the server in both directions.
+
+## Storage
+
+Without `database.url` everything is kept in memory and lost on restart, which is meant for
+development. With PostgreSQL the migrations run at startup. Media files are only read; what Acheron
+knows about them, including corrected matches, is in the database.
+
+## Permissions
+
+| Permission | Allows |
+| --- | --- |
+| `media.watch` | Browse, play, watchlist |
+| `library.read` | See and play the files on the server |
+| `library.manage` | Start scans, correct matches |
+| `system.read` | State of sources, scans and playback |
+| `rbac.read`, `rbac.manage` | See and change access groups |
+
+Members of `grp-acheron-access` start with `media.watch` and `library.read`, members of
+`grp-acheron-admin` may do everything.
+
+## Limits
+
+- **One replica.** Sessions are ffmpeg processes with files on a local volume. A second replica would
+  not know them. An update interrupts running playback.
+- **Picture conversion in software.** Conversions use the CPU, one 1080p stream needs several cores.
+  `playback.max_transcodes` limits them. There is no GPU support.
+- **Bitmap subtitles.** Subtitles are delivered as text (WebVTT). PGS and VobSub are pictures and are
+  not offered.
+- **Styled subtitles** (ASS) lose their fonts and positions for the same reason.
+- **amd64 only**, like the other Kronos images.
+
+## HTTP API
+
+[api.md](api.md). Sign-in endpoints and the error format:
+[KronosUI/docs/platform/api.md](https://github.com/Aelytud/KronosUI/blob/main/docs/platform/api.md).

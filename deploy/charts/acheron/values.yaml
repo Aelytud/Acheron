@@ -1,0 +1,157 @@
+# Acheron Helm values. Structure is identical across Kronos apps (KronosUI/docs/platform/delivery.md).
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/aelytud/acheron
+  tag: "" # defaults to Chart.appVersion
+  pullPolicy: IfNotPresent
+webImage:
+  repository: ghcr.io/aelytud/acheron-web
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Rendered verbatim to /etc/acheron/acheron.yaml (snake_case, see docs/configuration.md
+# and docs/acheron.schema.json). Keep secrets out of here, use `secrets`.
+config:
+  server:
+    public_url: "https://acheron.example.com"
+    # Opening a title searches AIOStreams and reads the source in one request.
+    request_timeout_secs: 60
+  auth:
+    roles:
+      admin: [grp-acheron-admin]
+    oidc:
+      enabled: true
+      issuer_url: "https://auth.example.com/application/o/acheron/"
+      client_id: acheron
+  # Without `url` only the library can be played. Needs `uuid` and ACHERON_AIOSTREAMS__PASSWORD.
+  # aiostreams:
+  #   url: http://aiostreams.aiostreams.svc
+  #   uuid: 00000000-0000-0000-0000-000000000000
+  # Paths below the mounts of `library.mounts`:
+  # library:
+  #   folders:
+  #     - { name: Movies, path: /media/movies }
+  #     - { name: Series, path: /media/series }
+  playback:
+    cache_dir: /cache # the volume of `cache` below
+
+# Folders with downloaded media, always mounted read only. Files must be readable for uid 65532.
+library:
+  mounts: []
+  # Each entry has a name, a mountPath and exactly one of existingClaim and nfs.
+  # - name: media
+  #   mountPath: /media
+  #   existingClaim: media
+  # - name: archive
+  #   mountPath: /archive
+  #   nfs: { server: nas.example.com, path: /data/archive }
+
+# Volume at /cache with the video segments of running sessions. Nothing in it is worth keeping.
+cache:
+  # emptyDir on the disk of the node. Above sizeLimit Kubernetes evicts the pod, so leave room.
+  sizeLimit: 20Gi
+  # A claim instead of the emptyDir, for nodes with a small disk.
+  persistence:
+    enabled: false
+    size: 50Gi
+    storageClass: ""
+    # Use an existing claim instead of creating one.
+    existingClaim: ""
+
+secrets:
+  # Secret whose keys are environment variables, e.g.
+  #   ACHERON_AUTH__SESSION__SECRET, ACHERON_AUTH__OIDC__CLIENT_SECRET,
+  #   ACHERON_AIOSTREAMS__PASSWORD, ACHERON_DATABASE__URL,
+  #   ACHERON_AUTH__FORWARD_AUTH__SHARED_SECRET
+  existingSecret: ""
+  # Inline secrets (the chart creates a Secret). Development only.
+  values: {}
+
+# Without a database URL, history, watchlists and library matches are lost on restart.
+# With CloudNativePG the URL comes from the app secret of the cluster:
+#   - name: ACHERON_DATABASE__URL
+#     valueFrom:
+#       secretKeyRef: { name: acheron-db-app, key: uri }
+extraEnv: []
+
+server:
+  # One replica: playback sessions (the ffmpeg processes and their segments) live in this process.
+  # A second replica would answer 404 for the sessions of the first.
+  replicas: 1
+  # ffmpeg runs in this pod. Copying the picture needs little, each conversion several cores and
+  # up to 1 GiB. No CPU limit: it would make conversions stutter. See playback.max_transcodes.
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 4Gi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # Recreate: during a rolling update requests would reach two pods with different sessions.
+  strategy:
+    type: Recreate
+  # Additional volumes, e.g. a ConfigMap with data files referenced from `config`. Rendered with
+  # `tpl`, so names may use templates such as '{{ include "app.fullname" . }}-data'.
+  extraVolumes: []
+  extraVolumeMounts: []
+
+web:
+  replicas: 2
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  # Mount a token only when the app talks to the Kubernetes API (then add RBAC).
+  automountToken: false
+
+ingress:
+  enabled: false
+  className: ""
+  # Video is one long response. Streams must not be buffered or cut off by the ingress, e.g. nginx:
+  #   nginx.ingress.kubernetes.io/proxy-buffering: "off"
+  #   nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  #   nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  # Traefik needs no annotation: it does not buffer, and its writeTimeout is off by default.
+  annotations: {}
+  host: acheron.example.com
+  tls: []
+
+gatewayApi:
+  enabled: false
+  parentRefs: []
+  host: acheron.example.com
+
+networkPolicy:
+  enabled: false
+  # Where the ingress controller / gateway runs.
+  ingressNamespaceSelector: {}
+  ingressPodSelector: {}
+  # Namespace running Prometheus (admin port 9090).
+  monitoringNamespaceSelector: {}
+  # App specific egress. Default: everything except link-local and metadata addresses, because the
+  # hosts and ports of the media servers are only known when AIOStreams answers. In detail that is
+  # the identity provider, the metadata addons (443), AIOStreams and PostgreSQL (5432). To narrow it
+  # down, use pod ports, not service ports (AIOStreams listens on 3000). NFS is mounted by the node.
+  extraEgress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [169.254.0.0/16, 100.100.100.200/32, 127.0.0.0/8]
+    - to:
+        - namespaceSelector: {} # pods of the cluster: Cilium does not count them as an ipBlock
+
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}

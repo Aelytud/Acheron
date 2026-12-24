@@ -1,0 +1,78 @@
+# HTTP API
+
+Base `/api/v1`, conventions as in the Kronos platform docs (camelCase, `{ "items": [] }`, RFC 9457
+problems). Types are those of `acheron-core` unless described here. Auth endpoints, access groups
+and API tokens follow the platform.
+
+Permission: `media.watch` for everything, plus the one named in the table.
+
+| Method, path | Permission | Result |
+| --- | --- | --- |
+| GET `/instance` | | `{ name, version, sourcesConfigured, libraryConfigured }` |
+| GET `/status` | `system.read` | `{ aiostreams: { configured, ok, version, error }, library: ScanStatus, playback: { active, maxSessions, maxTranscodes } }` |
+| GET `/home` | | `{ hero: TitleSummary?, rows: HomeRow[] }` |
+| DELETE `/home/continue/{titleId}` | | 204; hides the title in "Continue watching" until it is watched again, history and watched marks stay |
+| GET `/catalogs` | | `{ items: CatalogInfo[] }` |
+| GET `/catalogs/{id}?genre=&skip=` | | `CatalogPage` |
+| GET `/search?q=` | | `{ items: TitleSummary[] }`, titles of the library first |
+| GET `/titles/{kind}/{id}` | | `TitleDetail` + `{ inWatchlist, progress: Progress[], next: NextUp?, libraryVideoIds: string[] }` |
+| GET `/titles/{kind}/{id}/streams?videoId=` | | `{ items: StreamInfo[], errors: string[] }`, library files first |
+| POST `/playback` | | body `OpenPlayback`, 201 `PlaybackSession` |
+| GET `/playback/{id}` | | `PlaybackSession` |
+| DELETE `/playback/{id}` | | 204 |
+| POST `/playback/{id}/progress` | | body `{ positionSecs, durationSecs, paused }`, 204; also keeps the session alive |
+| GET `/playback/{id}/file` | | media with range support (`direct`) |
+| GET `/playback/{id}/hls/{name}` | | playlist and segments |
+| GET `/playback/{id}/subtitles/{track}` | | `text/vtt` |
+| GET `/watchlist` | | `{ items: WatchlistEntry[] }` |
+| PUT `/watchlist/{kind}/{id}` | | `WatchlistEntry` |
+| DELETE `/watchlist/{kind}/{id}` | | 204 |
+| GET `/history?limit=&cursor=` | | `{ items: Progress[], nextCursor }` |
+| PUT `/titles/{kind}/{id}/watched` | | body `{ videoIds: string[], watched: bool }`, 204 |
+| DELETE `/history/{titleId}?videoId=` | | 204 |
+| GET, PUT `/preferences` | | `Preferences` |
+| GET `/library/files?state=all,matched,unmatched` | `library.read` | `{ items: LibraryFile[] }` |
+| PUT `/library/files/{id}/match` | `library.manage` | body `FileMatch`, `LibraryFile` |
+| GET `/library/scan` | `library.read` | `ScanStatus` |
+| POST `/library/scan` | `library.manage` | 202 |
+| GET, POST `/tokens`, DELETE `/tokens/{id}` | | API tokens of the user, JSON of the kit's `ApiTokenManager`: `{ tokens: [] }`, `{ token, record }` |
+
+```ts
+type HomeRow = {
+  id: string;            // continue, watchlist, library, or the catalog id
+  title: string;         // "Continue watching", "Popular movies", ...
+  style: 'poster' | 'progress';
+  catalogId: string | null;       // set = "Show all" is possible
+  items: TitleSummary[];          // style poster
+  progress: Progress[];           // style progress
+};
+type NextUp = { videoId: string; season: number | null; episode: number | null; positionSecs: number };
+type OpenPlayback = {
+  kind: 'movie' | 'series';
+  titleId: string;
+  videoId: string;
+  streamId: string | null;        // null = the server picks: library, then bingeGroup, then the first
+  bingeGroup: string | null;
+  startSecs: number | null;       // null = resume
+  audioIndex: number | null;
+  maxHeight: number | null;       // null = preference
+  capabilities: ClientCapabilities;
+};
+type PlaybackSession = SessionInfo & {
+  startSecs: number;              // title second to begin at, resume resolved; >= offsetSecs
+  url: string;                    // /api/v1/playback/{id}/file or .../hls/index.m3u8
+  stream: StreamInfo;
+  title: { id: string; kind: string; name: string; episodeName: string | null;
+           season: number | null; episode: number | null; videoId: string;
+           poster: string | null; background: string | null };
+  nextEpisode: Episode | null;
+};
+```
+
+A stream of an unmatched library file has the title id `local:<file id>`; title, streams and playback
+work with it like with any other title.
+
+`FileMatch` with `automatic: true` undoes a match set by hand and matches the file by its name again.
+
+Error codes besides the platform ones: `stream_expired` (404, list the streams again),
+`no_streams` (404), `too_many_sessions` (503), `source_unplayable` (502).

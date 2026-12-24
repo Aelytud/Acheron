@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../docs/acheron.schema.json
+# Local development without an identity provider:
+#   cargo run --bin acheron -- serve --config examples/acheron.dev.yaml
+
+server:
+  request_timeout_secs: 60
+  bind: 127.0.0.1:8080
+  admin_bind: 127.0.0.1:9090
+  public_url: "http://localhost:5173"
+
+telemetry:
+  log_level: debug
+  log_format: pretty
+
+auth:
+  roles:
+    admin: [admins]
+  session:
+    secure: false
+  dev:
+    enabled: true
+    username: alex
+    groups: [users, admins]
+
+rbac:
+  group_prefix: ""
+  admin_groups: [admins]
+
+playback:
+  cache_dir: /tmp/acheron-dev
+
+# Local media for development:
+# library:
+#   folders:
+#     - { name: Movies, path: /srv/media/movies }
+
+# Sources (password: ACHERON_AIOSTREAMS__PASSWORD):
+# aiostreams:
+#   url: http://127.0.0.1:3000
+#   uuid: 00000000-0000-0000-0000-000000000000

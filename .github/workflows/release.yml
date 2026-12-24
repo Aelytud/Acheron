@@ -1,0 +1,92 @@
+# Standard Kronos release (identical in every app except APP; source: KronosUI/template).
+name: Release
+
+env:
+  APP: acheron
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release version tag (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  docker:
+    name: Images (multi-arch)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - suffix: ""
+            context: .
+            dockerfile: Dockerfile
+          - suffix: "-web"
+            context: web
+            dockerfile: web/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Version
+        id: ver
+        run: |
+          RAW="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${RAW#v}"
+          echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "major_minor=$(echo "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+)\..*/\1/')" >> "$GITHUB_OUTPUT"
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ steps.ver.outputs.owner }}/${{ env.APP }}${{ matrix.suffix }}
+          tags: |
+            type=raw,value=${{ steps.ver.outputs.version }}
+            type=raw,value=${{ steps.ver.outputs.major_minor }}
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          # amd64 only while every node is x86: arm64 ran under QEMU emulation and made each
+          # release several times slower. To add it back, set linux/amd64,linux/arm64 and restore
+          # docker/setup-qemu-action (or build arm64 on an ubuntu-24.04-arm runner).
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ env.APP }}${{ matrix.suffix }}
+          cache-to: type=gha,mode=max,scope=${{ env.APP }}${{ matrix.suffix }}
+
+  helm:
+    name: Helm chart (OCI)
+    runs-on: ubuntu-latest
+    needs: docker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Version
+        id: ver
+        run: |
+          RAW="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+          echo "version=${RAW#v}" >> "$GITHUB_OUTPUT"
+      - run: |
+          helm lint --strict "deploy/charts/$APP"
+          helm package "deploy/charts/$APP" --version "${{ steps.ver.outputs.version }}" --app-version "${{ steps.ver.outputs.version }}"
+      - env:
+          HELM_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$HELM_PASSWORD" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: helm push "$APP-${{ steps.ver.outputs.version }}.tgz" "oci://ghcr.io/${{ steps.ver.outputs.owner }}/charts"
+

@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  APP: acheron
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test, config, schema drift)
+    runs-on: ubuntu-latest
+    # The store tests run against a real PostgreSQL.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1 # reads rust-toolchain.toml
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The same static build as in the server image, so the tests cover what is shipped.
+      - name: Install ffmpeg from the image pinned in the Dockerfile
+        run: |
+          image=$(sed -n 's/^FROM \(.*static-ffmpeg@[^ ]*\) AS ffmpeg$/\1/p' Dockerfile)
+          id=$(docker create "$image" -version)
+          for bin in ffmpeg ffprobe; do sudo docker cp "$id:/$bin" /usr/local/bin/; done
+          docker rm "$id"
+          ffmpeg -version | head -1
+      - run: cargo test --workspace --locked
+        env:
+          ACHERON_TEST_DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+      - name: Validate examples
+        env:
+          ACHERON_AUTH__SESSION__SECRET: ci-placeholder-secret-ci-placeholder-secret
+          ACHERON_AIOSTREAMS__PASSWORD: ci-placeholder
+        run: for f in examples/*.yaml; do cargo run -q --bin "$APP" -- validate-config --config "$f"; done
+      - name: Schema drift
+        run: |
+          cargo run -q --bin "$APP" -- schema --output "docs/$APP.schema.json"
+          git diff --exit-code "docs/$APP.schema.json"
+
+  deny:
+    name: cargo-deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny check
+
+  web:
+    name: Web (check, lint, test, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run lint:kronos
+      - run: npm test
+      - run: npm run build
+
+  helm:
+    name: Helm (lint, template)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint --strict "deploy/charts/$APP"
+      - run: >
+          helm template ci "deploy/charts/$APP"
+          --set secrets.existingSecret=ci
+          --set ingress.enabled=true --set gatewayApi.enabled=true
+          --set networkPolicy.enabled=true --set metrics.serviceMonitor.enabled=true
+          --set cache.persistence.enabled=true
+          --set "library.mounts[0].name=media" --set "library.mounts[0].mountPath=/media"
+          --set "library.mounts[0].existingClaim=media"
+          > /dev/null

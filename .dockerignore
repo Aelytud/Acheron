@@ -1,0 +1,10 @@
+.git
+.github
+target
+web
+deploy
+docs
+examples
+*.md
+.env
+.env.*

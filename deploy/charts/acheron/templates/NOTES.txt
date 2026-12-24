@@ -1,0 +1,8 @@
+{{ .Chart.Name }} {{ .Chart.AppVersion }} deployed to namespace {{ .Release.Namespace }}.
+
+  URL:     {{ dig "server" "public_url" "(config.server.public_url not set)" .Values.config }}
+  Config:  ConfigMap {{ include "app.fullname" . }}-config → /etc/{{ .Chart.Name }}/{{ .Chart.Name }}.yaml
+  Secrets: {{ if include "app.hasSecret" . }}Secret {{ include "app.secretName" . }} (env){{ else }}none – set secrets.existingSecret{{ end }}
+
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "app.fullname" . }}-server
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "app.fullname" . }}-server

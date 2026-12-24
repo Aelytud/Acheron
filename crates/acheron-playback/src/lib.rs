@@ -1,0 +1,19 @@
+//! Playback engine: decides how a source reaches the browser and runs ffmpeg for it.
+//!
+//! [`FfmpegPlayer`] implements [`acheron_core::ports::Player`]. A `direct` session relays the file,
+//! every other session is one ffmpeg process whose fragmented MP4 is cut into HLS segments here.
+
+mod args;
+mod body;
+mod decision;
+mod direct;
+mod fmp4;
+mod hls;
+mod language;
+mod player;
+mod probe;
+mod process;
+mod session;
+mod subtitles;
+
+pub use player::FfmpegPlayer;

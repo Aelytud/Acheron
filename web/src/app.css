@@ -1,0 +1,63 @@
+@import "@aelytud/kronos-ui/styles.css";
+@import "tailwindcss";
+@import "@aelytud/kronos-ui/tailwind.css";
+
+/*
+ * Acheron scrolls the document (not a pane inside the shell): phones hide their address bar and
+ * the browser restores the position when going back.
+ */
+:root {
+  --top-height: 56px;
+  --tabs-height: 0px;
+  /* Width of a poster: rows show a cut-off card at the end, so it is clear that they scroll. */
+  --poster: clamp(124px, 11.6vw, 184px);
+  --still: clamp(232px, 21vw, 328px);
+}
+@media (max-width: 720px) {
+  /* The kit sets the gutter on every themed element, so do the same. */
+  :root,
+  [data-theme] {
+    --s-gutter: var(--space-4);
+  }
+  :root {
+    --tabs-height: calc(56px + env(safe-area-inset-bottom));
+  }
+}
+
+html {
+  scroll-padding-top: calc(var(--top-height) + var(--space-4));
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+/* Edge of a picture: a hairline that gets sharper under the pointer. Nothing moves. */
+.ac-edge {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+.ac-edge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
+  pointer-events: none;
+  transition: box-shadow var(--dur-1) var(--ease-out);
+}
+a:hover > .ac-edge::after,
+.ac-edge:hover::after {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 60%, transparent);
+}
+
+.ac-heading {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Kit pages inside the document scroll: no second scroll container. */
+.ac-page .u-main-col {
+  overflow: visible;
+}

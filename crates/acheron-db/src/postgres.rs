@@ -1,0 +1,544 @@
+use acheron_core::media::{LibraryFile, MediaKind, TitleSummary};
+use acheron_core::ports::Store;
+use acheron_core::user::{ApiToken, Preferences, Progress, WatchlistEntry};
+use acheron_core::{CoreError, CoreResult};
+use anyhow::Context as _;
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use sqlx::postgres::PgRow;
+use sqlx::types::Json;
+use sqlx::{PgPool, Row};
+use uuid::Uuid;
+
+use crate::{local_file_id, micros};
+
+/// The schema comes from [`crate::MIGRATIONS`].
+#[derive(Clone)]
+pub struct PostgresStore {
+    pool: PgPool,
+}
+
+impl PostgresStore {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+macro_rules! progress_columns {
+    () => {
+        "title_id, video_id, kind, season, episode, name, episode_name, poster, background, \
+         position_secs, duration_secs, watched, binge_group, updated_at"
+    };
+}
+
+/// Newest first; a season marked as watched at once has equal times, there the last episode
+/// counts. `COLLATE "C"` is the byte order of Rust.
+macro_rules! progress_order {
+    () => {
+        "updated_at DESC, season DESC NULLS LAST, episode DESC NULLS LAST, \
+         title_id COLLATE \"C\", video_id COLLATE \"C\""
+    };
+}
+
+macro_rules! file_columns {
+    () => {
+        "id, folder, path, size_bytes, modified_at, added_at, duration_secs, resolution, \
+         video_codec, audio_languages, parsed_name, parsed_year, kind, season, episode, title_id, \
+         title_name, title_poster, match_locked, missing_since"
+    };
+}
+
+#[async_trait]
+impl Store for PostgresStore {
+    async fn save_progress(&self, user: &str, progress: &Progress) -> CoreResult<()> {
+        sqlx::query(concat!(
+            "INSERT INTO progress (subject, ",
+            progress_columns!(),
+            ") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+             ON CONFLICT (subject, title_id, video_id) DO UPDATE SET
+               kind = EXCLUDED.kind,
+               season = EXCLUDED.season,
+               episode = EXCLUDED.episode,
+               name = EXCLUDED.name,
+               episode_name = EXCLUDED.episode_name,
+               poster = EXCLUDED.poster,
+               background = EXCLUDED.background,
+               position_secs = EXCLUDED.position_secs,
+               duration_secs = EXCLUDED.duration_secs,
+               watched = EXCLUDED.watched,
+               binge_group = EXCLUDED.binge_group,
+               updated_at = EXCLUDED.updated_at"
+        ))
+        .bind(user)
+        .bind(&progress.title_id)
+        .bind(&progress.video_id)
+        .bind(progress.kind.as_str())
+        .bind(progress.season.map(i64::from))
+        .bind(progress.episode.map(i64::from))
+        .bind(&progress.name)
+        .bind(&progress.episode_name)
+        .bind(&progress.poster)
+        .bind(&progress.background)
+        .bind(progress.position_secs)
+        .bind(progress.duration_secs)
+        .bind(progress.watched)
+        .bind(&progress.binge_group)
+        .bind(micros(progress.updated_at))
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn title_progress(&self, user: &str, title_id: &str) -> CoreResult<Vec<Progress>> {
+        let rows = sqlx::query(concat!(
+            "SELECT ",
+            progress_columns!(),
+            " FROM progress WHERE subject = $1 AND title_id = $2 ORDER BY ",
+            progress_order!()
+        ))
+        .bind(user)
+        .bind(title_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter().map(progress).collect()
+    }
+
+    async fn recent_progress(&self, user: &str, limit: u32) -> CoreResult<Vec<Progress>> {
+        let rows = sqlx::query(concat!(
+            "SELECT * FROM (SELECT DISTINCT ON (title_id COLLATE \"C\") ",
+            progress_columns!(),
+            " FROM progress WHERE subject = $1 ORDER BY title_id COLLATE \"C\", ",
+            progress_order!(),
+            ") latest
+             WHERE NOT EXISTS (
+               SELECT 1 FROM hidden_titles h
+               WHERE h.subject = $1 AND h.title_id = latest.title_id
+                 AND h.hidden_at >= latest.updated_at)
+             ORDER BY ",
+            progress_order!(),
+            " LIMIT $2"
+        ))
+        .bind(user)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter().map(progress).collect()
+    }
+
+    async fn hide_from_continue(
+        &self,
+        user: &str,
+        title_id: &str,
+        at: DateTime<Utc>,
+    ) -> CoreResult<()> {
+        sqlx::query(
+            "INSERT INTO hidden_titles (subject, title_id, hidden_at) VALUES ($1, $2, $3)
+             ON CONFLICT (subject, title_id) DO UPDATE SET hidden_at = EXCLUDED.hidden_at",
+        )
+        .bind(user)
+        .bind(title_id)
+        .bind(micros(at))
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn history(
+        &self,
+        user: &str,
+        before: Option<DateTime<Utc>>,
+        limit: u32,
+    ) -> CoreResult<Vec<Progress>> {
+        let rows = sqlx::query(concat!(
+            "SELECT ",
+            progress_columns!(),
+            " FROM progress
+             WHERE subject = $1 AND ($2::timestamptz IS NULL OR updated_at < $2)
+             ORDER BY ",
+            progress_order!(),
+            " LIMIT $3"
+        ))
+        .bind(user)
+        .bind(before.map(micros))
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter().map(progress).collect()
+    }
+
+    async fn delete_progress(
+        &self,
+        user: &str,
+        title_id: &str,
+        video_id: Option<&str>,
+    ) -> CoreResult<()> {
+        sqlx::query(
+            "DELETE FROM progress
+             WHERE subject = $1 AND title_id = $2 AND ($3::text IS NULL OR video_id = $3)",
+        )
+        .bind(user)
+        .bind(title_id)
+        .bind(video_id)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn watchlist(&self, user: &str) -> CoreResult<Vec<WatchlistEntry>> {
+        let rows = sqlx::query(
+            "SELECT title, added_at FROM watchlist WHERE subject = $1
+             ORDER BY added_at DESC, title_id COLLATE \"C\"",
+        )
+        .bind(user)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter().map(watchlist_entry).collect()
+    }
+
+    async fn add_to_watchlist(
+        &self,
+        user: &str,
+        title: &TitleSummary,
+    ) -> CoreResult<WatchlistEntry> {
+        let row = sqlx::query(
+            "INSERT INTO watchlist (subject, title_id, title, added_at) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (subject, title_id) DO UPDATE SET title = EXCLUDED.title
+             RETURNING title, added_at",
+        )
+        .bind(user)
+        .bind(&title.id)
+        .bind(Json(title))
+        .bind(micros(Utc::now()))
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db_error)?;
+        watchlist_entry(&row)
+    }
+
+    async fn remove_from_watchlist(&self, user: &str, title_id: &str) -> CoreResult<()> {
+        sqlx::query("DELETE FROM watchlist WHERE subject = $1 AND title_id = $2")
+            .bind(user)
+            .bind(title_id)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn preferences(&self, user: &str) -> CoreResult<Preferences> {
+        let stored: Option<Json<Preferences>> =
+            sqlx::query_scalar("SELECT preferences FROM preferences WHERE subject = $1")
+                .bind(user)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(db_error)?;
+        Ok(stored.map_or_default(|p| p.0))
+    }
+
+    async fn save_preferences(&self, user: &str, prefs: &Preferences) -> CoreResult<()> {
+        sqlx::query(
+            "INSERT INTO preferences (subject, preferences) VALUES ($1, $2)
+             ON CONFLICT (subject) DO UPDATE SET preferences = EXCLUDED.preferences",
+        )
+        .bind(user)
+        .bind(Json(prefs))
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn library_files(&self) -> CoreResult<Vec<LibraryFile>> {
+        let rows = sqlx::query(concat!(
+            "SELECT ",
+            file_columns!(),
+            " FROM library_files WHERE missing_since IS NULL
+             ORDER BY folder COLLATE \"C\", path COLLATE \"C\""
+        ))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter().map(library_file).collect()
+    }
+
+    async fn library_files_with_missing(&self) -> CoreResult<Vec<LibraryFile>> {
+        let rows = sqlx::query(concat!(
+            "SELECT ",
+            file_columns!(),
+            " FROM library_files ORDER BY folder COLLATE \"C\", path COLLATE \"C\""
+        ))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter().map(library_file).collect()
+    }
+
+    async fn library_file(&self, id: Uuid) -> CoreResult<LibraryFile> {
+        let row = sqlx::query(concat!(
+            "SELECT ",
+            file_columns!(),
+            " FROM library_files WHERE id = $1 AND missing_since IS NULL"
+        ))
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_error)?
+        .ok_or_else(|| CoreError::NotFound("Library file".into()))?;
+        library_file(&row)
+    }
+
+    async fn title_files(&self, title_id: &str) -> CoreResult<Vec<LibraryFile>> {
+        let rows = sqlx::query(concat!(
+            "SELECT ",
+            file_columns!(),
+            " FROM library_files
+             WHERE missing_since IS NULL
+               AND (title_id = $1 OR (id = $2 AND title_id IS NULL))
+             ORDER BY season NULLS LAST, episode NULLS LAST,
+                      folder COLLATE \"C\", path COLLATE \"C\""
+        ))
+        .bind(title_id)
+        .bind(local_file_id(title_id))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter().map(library_file).collect()
+    }
+
+    async fn upsert_library_file(&self, file: &LibraryFile) -> CoreResult<()> {
+        let size = i64::try_from(file.size_bytes).context("file size out of range")?;
+        let mut tx = self.pool.begin().await.map_err(db_error)?;
+        sqlx::query("DELETE FROM library_files WHERE id = $1 OR (folder = $2 AND path = $3)")
+            .bind(file.id)
+            .bind(&file.folder)
+            .bind(&file.path)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        sqlx::query(concat!(
+            "INSERT INTO library_files (",
+            file_columns!(),
+            ") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                       $17, $18, $19, $20)"
+        ))
+        .bind(file.id)
+        .bind(&file.folder)
+        .bind(&file.path)
+        .bind(size)
+        .bind(micros(file.modified_at))
+        .bind(micros(file.added_at))
+        .bind(file.duration_secs)
+        .bind(&file.resolution)
+        .bind(&file.video_codec)
+        .bind(&file.audio_languages)
+        .bind(&file.parsed_name)
+        .bind(file.parsed_year.map(i32::from))
+        .bind(file.kind.as_str())
+        .bind(file.season.map(i64::from))
+        .bind(file.episode.map(i64::from))
+        .bind(&file.title_id)
+        .bind(&file.title_name)
+        .bind(&file.title_poster)
+        .bind(file.match_locked)
+        .bind(file.missing_since.map(micros))
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        tx.commit().await.map_err(db_error)
+    }
+
+    async fn mark_library_files_missing(
+        &self,
+        ids: &[Uuid],
+        since: DateTime<Utc>,
+    ) -> CoreResult<()> {
+        sqlx::query(
+            "UPDATE library_files SET missing_since = $2
+             WHERE id = ANY($1) AND missing_since IS NULL",
+        )
+        .bind(ids)
+        .bind(micros(since))
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn remove_library_files(&self, ids: &[Uuid]) -> CoreResult<()> {
+        sqlx::query("DELETE FROM library_files WHERE id = ANY($1)")
+            .bind(ids)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn list_tokens(&self, user: &str) -> CoreResult<Vec<ApiToken>> {
+        let rows = sqlx::query(
+            "SELECT id, name, token_prefix, scopes, created_at, expires_at, last_used_at
+             FROM api_tokens WHERE subject = $1 ORDER BY created_at DESC, id",
+        )
+        .bind(user)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter().map(api_token).collect()
+    }
+
+    async fn create_token(
+        &self,
+        user: &str,
+        token: &ApiToken,
+        hash: &str,
+        principal: &serde_json::Value,
+    ) -> CoreResult<()> {
+        sqlx::query(
+            "INSERT INTO api_tokens
+               (id, subject, name, token_prefix, token_hash, scopes, principal, created_at,
+                expires_at, last_used_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(token.id)
+        .bind(user)
+        .bind(&token.name)
+        .bind(&token.token_prefix)
+        .bind(hash)
+        .bind(&token.scopes)
+        .bind(principal)
+        .bind(micros(token.created_at))
+        .bind(token.expires_at.map(micros))
+        .bind(token.last_used_at.map(micros))
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn delete_token(&self, user: &str, id: Uuid) -> CoreResult<()> {
+        let deleted = sqlx::query("DELETE FROM api_tokens WHERE id = $1 AND subject = $2")
+            .bind(id)
+            .bind(user)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
+        if deleted.rows_affected() == 0 {
+            return Err(CoreError::NotFound("API token".into()));
+        }
+        Ok(())
+    }
+
+    async fn find_token(&self, hash: &str) -> CoreResult<Option<serde_json::Value>> {
+        sqlx::query_scalar(
+            "UPDATE api_tokens SET last_used_at = $2
+             WHERE token_hash = $1 AND (expires_at IS NULL OR expires_at > $2)
+             RETURNING principal",
+        )
+        .bind(hash)
+        .bind(micros(Utc::now()))
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_error)
+    }
+}
+
+fn db_error(error: sqlx::Error) -> CoreError {
+    match &error {
+        sqlx::Error::Database(db) if db.is_unique_violation() => {
+            CoreError::Conflict("This entry already exists".into())
+        }
+        // Class 22 "data exception", e.g. a NUL character in an id from the URL.
+        sqlx::Error::Database(db) if db.code().is_some_and(|c| c.starts_with("22")) => {
+            CoreError::Invalid("The request contains characters that cannot be stored".into())
+        }
+        _ => CoreError::Internal(anyhow::Error::new(error).context("database query failed")),
+    }
+}
+
+fn number(row: &PgRow, column: &str) -> CoreResult<Option<u32>> {
+    let number: Option<i64> = row.try_get(column).map_err(db_error)?;
+    Ok(number
+        .map(u32::try_from)
+        .transpose()
+        .with_context(|| format!("{column} out of range"))?)
+}
+
+fn kind(row: &PgRow) -> CoreResult<MediaKind> {
+    let kind: String = row.try_get("kind").map_err(db_error)?;
+    Ok(MediaKind::parse(&kind).context("unknown media kind in the database")?)
+}
+
+fn progress(row: &PgRow) -> CoreResult<Progress> {
+    Ok(Progress {
+        title_id: row.try_get("title_id").map_err(db_error)?,
+        kind: kind(row)?,
+        video_id: row.try_get("video_id").map_err(db_error)?,
+        season: number(row, "season")?,
+        episode: number(row, "episode")?,
+        name: row.try_get("name").map_err(db_error)?,
+        episode_name: row.try_get("episode_name").map_err(db_error)?,
+        poster: row.try_get("poster").map_err(db_error)?,
+        background: row.try_get("background").map_err(db_error)?,
+        position_secs: row.try_get("position_secs").map_err(db_error)?,
+        duration_secs: row.try_get("duration_secs").map_err(db_error)?,
+        watched: row.try_get("watched").map_err(db_error)?,
+        binge_group: row.try_get("binge_group").map_err(db_error)?,
+        updated_at: row.try_get("updated_at").map_err(db_error)?,
+    })
+}
+
+fn watchlist_entry(row: &PgRow) -> CoreResult<WatchlistEntry> {
+    let title: Json<TitleSummary> = row.try_get("title").map_err(db_error)?;
+    Ok(WatchlistEntry {
+        title: title.0,
+        added_at: row.try_get("added_at").map_err(db_error)?,
+    })
+}
+
+fn library_file(row: &PgRow) -> CoreResult<LibraryFile> {
+    let size: i64 = row.try_get("size_bytes").map_err(db_error)?;
+    let year: Option<i32> = row.try_get("parsed_year").map_err(db_error)?;
+    Ok(LibraryFile {
+        id: row.try_get("id").map_err(db_error)?,
+        folder: row.try_get("folder").map_err(db_error)?,
+        path: row.try_get("path").map_err(db_error)?,
+        size_bytes: u64::try_from(size).context("size_bytes out of range")?,
+        modified_at: row.try_get("modified_at").map_err(db_error)?,
+        added_at: row.try_get("added_at").map_err(db_error)?,
+        duration_secs: row.try_get("duration_secs").map_err(db_error)?,
+        resolution: row.try_get("resolution").map_err(db_error)?,
+        video_codec: row.try_get("video_codec").map_err(db_error)?,
+        audio_languages: row.try_get("audio_languages").map_err(db_error)?,
+        parsed_name: row.try_get("parsed_name").map_err(db_error)?,
+        parsed_year: year
+            .map(u16::try_from)
+            .transpose()
+            .context("parsed_year out of range")?,
+        kind: kind(row)?,
+        season: number(row, "season")?,
+        episode: number(row, "episode")?,
+        title_id: row.try_get("title_id").map_err(db_error)?,
+        title_name: row.try_get("title_name").map_err(db_error)?,
+        title_poster: row.try_get("title_poster").map_err(db_error)?,
+        match_locked: row.try_get("match_locked").map_err(db_error)?,
+        missing_since: row.try_get("missing_since").map_err(db_error)?,
+    })
+}
+
+fn api_token(row: &PgRow) -> CoreResult<ApiToken> {
+    Ok(ApiToken {
+        id: row.try_get("id").map_err(db_error)?,
+        name: row.try_get("name").map_err(db_error)?,
+        token_prefix: row.try_get("token_prefix").map_err(db_error)?,
+        scopes: row.try_get("scopes").map_err(db_error)?,
+        created_at: row.try_get("created_at").map_err(db_error)?,
+        expires_at: row.try_get("expires_at").map_err(db_error)?,
+        last_used_at: row.try_get("last_used_at").map_err(db_error)?,
+    })
+}
