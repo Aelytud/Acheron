@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acheron-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "acheron-core",
  "acheron-db",
@@ -26,7 +26,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-db"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "acheron-core",
  "anyhow",
@@ -65,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-library"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "acheron-core",
  "acheron-db",
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-playback"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "acheron-core",
  "anyhow",
@@ -107,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-server"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "acheron-core",
  "acheron-db",
@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-sources"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "acheron-core",
  "anyhow",

@@ -108,6 +108,7 @@ impl Opening<'_> {
         let request = PlaybackRequest {
             owner: self.viewer.id().to_owned(),
             input,
+            announced_bytes: source.info.size_bytes,
             external_subtitles: source.subtitles.clone(),
             capabilities: self.body.capabilities.clone(),
             start_secs: self.start_secs,

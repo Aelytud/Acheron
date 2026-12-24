@@ -34,6 +34,15 @@ const MAX_PROBES: usize = 3;
 /// A subtitle request waits this long for a running extraction before it answers with a part.
 const EXTRACTION_WAIT: Duration = Duration::from_secs(3);
 
+/// Notice videos ("download failed", "wrong password") are small. An episode out of a pack is also
+/// much smaller than announced, but never this small.
+const NOTICE_MAX_BYTES: u64 = 25 * 1024 * 1024;
+
+fn is_notice(announced: Option<u64>, actual: Option<u64>) -> bool {
+    matches!((announced, actual), (Some(announced), Some(actual))
+        if actual < NOTICE_MAX_BYTES && actual < announced / 10)
+}
+
 /// [`Player`] on top of the `ffmpeg` and `ffprobe` programs.
 pub struct FfmpegPlayer {
     config: PlaybackConfig,
@@ -168,6 +177,12 @@ impl FfmpegPlayer {
             "Too many playback sessions are running. Please try again later.",
         )?;
         let media = probe::probe(&self.config.ffprobe, &request.input, PROBE_TIMEOUT).await?;
+        if is_notice(request.announced_bytes, media.size_bytes) {
+            tracing::info!(announced = ?request.announced_bytes, actual = ?media.size_bytes, "notice video instead of the source");
+            return Err(CoreError::Upstream(
+                "This source is not available. Please choose another one.".into(),
+            ));
+        }
         let plan = decision::decide(&media, &request, self.config.transcode_max_height)?;
         let mut permits = vec![slot];
         if plan.mode == PlaybackMode::Transcode {
@@ -538,5 +553,24 @@ impl Player for FfmpegPlayer {
 
     fn active_sessions(&self) -> usize {
         self.sessions.lock().by_id.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_notice;
+
+    #[test]
+    fn notice_videos_are_recognised_by_their_size() {
+        const MIB: u64 = 1024 * 1024;
+        assert!(is_notice(Some(400 * MIB), Some(3 * MIB)));
+        assert!(!is_notice(Some(400 * MIB), Some(390 * MIB)));
+        assert!(
+            !is_notice(Some(40_000 * MIB), Some(300 * MIB)),
+            "episode of a pack"
+        );
+        assert!(!is_notice(Some(20 * MIB), Some(18 * MIB)), "short film");
+        assert!(!is_notice(None, Some(3 * MIB)));
+        assert!(!is_notice(Some(400 * MIB), None));
     }
 }

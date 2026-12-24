@@ -62,6 +62,7 @@ pub struct SubtitleStream {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Media {
     pub container: Container,
+    pub size_bytes: Option<u64>,
     pub duration_secs: Option<f64>,
     pub video: Option<VideoStream>,
     pub audio: Vec<AudioStream>,
@@ -148,9 +149,10 @@ struct Output {
 
 #[derive(Deserialize, Default)]
 struct Format {
-    #[serde(default)]
-    format_name: String,
+    #[serde(default, rename = "format_name")]
+    name: String,
     duration: Option<String>,
+    size: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -311,7 +313,8 @@ fn parse(json: &[u8], input: &PlaybackInput) -> CoreResult<Media> {
         .collect();
 
     Ok(Media {
-        container: container(&output.format.format_name, input),
+        size_bytes: output.format.size.as_deref().and_then(|s| s.parse().ok()),
+        container: container(&output.format.name, input),
         duration_secs,
         video,
         audio,

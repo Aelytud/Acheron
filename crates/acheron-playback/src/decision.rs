@@ -195,6 +195,7 @@ mod tests {
 
     fn media() -> Media {
         Media {
+            size_bytes: None,
             container: Container::Mp4,
             duration_secs: Some(100.0),
             video: Some(VideoStream {
@@ -220,6 +221,7 @@ mod tests {
         PlaybackRequest {
             owner: "u".into(),
             input: PlaybackInput::File("/a.mp4".into()),
+            announced_bytes: None,
             external_subtitles: vec![],
             capabilities: ClientCapabilities {
                 video_codecs: vec!["h264".into(), "hevc".into()],

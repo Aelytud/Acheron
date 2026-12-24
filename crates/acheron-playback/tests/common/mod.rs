@@ -165,6 +165,7 @@ pub fn request(input: PlaybackInput) -> PlaybackRequest {
     PlaybackRequest {
         owner: "u".into(),
         input,
+        announced_bytes: None,
         external_subtitles: vec![],
         capabilities: ClientCapabilities {
             video_codecs: vec!["h264".into()],

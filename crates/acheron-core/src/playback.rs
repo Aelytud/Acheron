@@ -47,6 +47,9 @@ pub struct PlaybackRequest {
     /// `Principal::subject`; only the owner may read the session.
     pub owner: String,
     pub input: PlaybackInput,
+    /// Size the source was announced with. Source services answer with a short notice video when
+    /// the file is not available; the player recognises it by the size.
+    pub announced_bytes: Option<u64>,
     pub external_subtitles: Vec<ExternalSubtitle>,
     pub capabilities: ClientCapabilities,
     /// Second of the title at which playback starts. Seeking outside the buffered part of an HLS
