@@ -4,8 +4,10 @@
   interface Props {
     src: string | null;
     children: Snippet;
+    /** The first picture of the page; others wait. */
+    first?: boolean;
   }
-  let { src, children }: Props = $props();
+  let { src, children, first = true }: Props = $props();
 
   let brokenSrc = $state<string | null>(null);
   const usable = $derived(src !== null && src !== brokenSrc);
@@ -17,7 +19,7 @@
 -->
 <div class={['backdrop ac-edge', { 'is-plain': !usable }]} data-theme="true-dark">
   {#if usable}
-    <img {src} alt="" fetchpriority="high" referrerpolicy="no-referrer" draggable="false" onerror={() => (brokenSrc = src)} />
+    <img {src} alt="" fetchpriority={first ? 'high' : 'low'} referrerpolicy="no-referrer" draggable="false" onerror={() => (brokenSrc = src)} />
     <div class="scrim"></div>
   {/if}
   <div class="content">{@render children()}</div>
@@ -27,7 +29,7 @@
   .backdrop {
     display: flex;
     align-items: flex-end;
-    min-height: clamp(400px, 62vh, 620px);
+    min-height: var(--banner-h);
     margin: 0 var(--s-gutter);
     border-radius: var(--radius-lg);
     background: var(--bg-100);

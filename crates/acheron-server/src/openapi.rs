@@ -32,7 +32,7 @@ const TYPES: &[(&str, &str)] = &[
         "running: bool, startedAt: time?, finishedAt: time?, filesSeen: int, filesTotal: int?, \
          added: int, removed: int, unmatched: int, errors: string[]",
     ),
-    ("Home", "hero: TitleSummary?, rows: HomeRow[]"),
+    ("Home", "heroes: TitleSummary[], rows: HomeRow[]"),
     ("RowStyle", "poster | progress"),
     (
         "HomeRow",

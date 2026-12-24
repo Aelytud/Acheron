@@ -1,5 +1,5 @@
 <script lang="ts" generics="T">
-  import { Button } from '@aelytud/kronos-ui';
+  import { Button, dragScroll } from '@aelytud/kronos-ui';
   import type { Snippet } from 'svelte';
 
   interface Props {
@@ -45,7 +45,7 @@
       </div>
     {/if}
   </header>
-  <ul class={{ 'is-wide': wide }} bind:this={list} onscroll={measure}>
+  <ul class={{ 'is-wide': wide }} bind:this={list} {@attach dragScroll} onscroll={measure}>
     {#each items as item (key(item))}<li>{@render card(item)}</li>{/each}
   </ul>
 </section>

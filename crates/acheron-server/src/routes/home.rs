@@ -26,7 +26,7 @@ const MAX_CATALOGS: usize = 12;
 
 #[derive(Debug, Serialize)]
 pub struct Home {
-    hero: Option<TitleSummary>,
+    heroes: Vec<TitleSummary>,
     rows: Vec<HomeRow>,
 }
 
@@ -37,10 +37,7 @@ pub async fn home(viewer: Viewer, State(state): State<AppState>) -> Json<Home> {
         library_titles(&state, &viewer),
         catalog_rows(&state),
     );
-    let today = Utc::now().date_naive();
-    let hero = catalogs
-        .iter()
-        .find_map(|row| home::hero(&row.items, today));
+    let heroes = home::heroes(&catalogs);
     let mut rows = vec![
         HomeRow::progress("continue", "Continue watching", progress),
         HomeRow::posters("watchlist", "My watchlist", watchlist),
@@ -48,7 +45,7 @@ pub async fn home(viewer: Viewer, State(state): State<AppState>) -> Json<Home> {
     ];
     rows.extend(catalogs);
     rows.retain(|row| !row.is_empty());
-    Json(Home { hero, rows })
+    Json(Home { heroes, rows })
 }
 
 /// Watched marks, the history and the place in the title stay.

@@ -7,14 +7,16 @@
   interface Props {
     title: TitleSummary;
     eager?: boolean;
+    /** Says movie or series, where both are mixed. */
+    showKind?: boolean;
   }
-  let { title, eager }: Props = $props();
+  let { title, eager, showKind = false }: Props = $props();
 </script>
 
 <a href={titleHref(title.kind, title.id)}>
   <Artwork src={title.poster} title={title.name} {eager} />
   <span class="name">{title.name}</span>
-  <span class="year">{yearText(title.year)}</span>
+  <span class="year">{[showKind ? (title.kind === 'series' ? 'Series' : 'Movie') : null, yearText(title.year)].filter(Boolean).join(' · ')}</span>
 </a>
 
 <style>

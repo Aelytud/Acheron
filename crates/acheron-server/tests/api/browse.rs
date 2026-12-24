@@ -29,7 +29,7 @@ async fn watch(app: &TestApp, title: &str, kind: &str, video: &str, position: f6
 }
 
 #[tokio::test]
-async fn a_new_person_sees_the_catalogs_and_a_hero() {
+async fn a_new_person_sees_the_catalogs_and_a_banner() {
     let app = TestApp::new().await;
     let home = app.get(ANNA, "/home").await.ok();
     assert_eq!(row_ids(&home), ["movies", "series"]);
@@ -37,7 +37,7 @@ async fn a_new_person_sees_the_catalogs_and_a_hero() {
     assert_eq!(home["rows"][0]["style"], "poster");
     assert_eq!(home["rows"][0]["catalogId"], "movies");
     assert_eq!(home["rows"][0]["progress"], json!([]));
-    assert_eq!(home["hero"]["id"], "tt1");
+    assert_eq!(home["heroes"][0]["id"], "tt1");
 }
 
 #[tokio::test]
@@ -99,7 +99,7 @@ async fn a_broken_catalog_costs_only_its_row() {
     *app.metadata.broken_catalog.lock().unwrap() = Some("movies".into());
     let home = app.get(ANNA, "/home").await.ok();
     assert_eq!(row_ids(&home), ["series"]);
-    assert_eq!(home["hero"]["id"], "tt2");
+    assert_eq!(home["heroes"][0]["id"], "tt2");
 }
 
 #[tokio::test]
@@ -114,7 +114,7 @@ async fn home_works_without_metadata() {
 
     let home = app.get(ANNA, "/home").await.ok();
     assert_eq!(row_ids(&home), ["continue", "watchlist", "library"]);
-    assert_eq!(home["hero"], Value::Null);
+    assert_eq!(home["heroes"], json!([]));
 }
 
 #[tokio::test(start_paused = true)]

@@ -18,7 +18,7 @@
     flex-direction: column;
     justify-content: flex-end;
     gap: var(--space-4);
-    height: clamp(400px, 62vh, 620px);
+    height: var(--banner-h);
     margin: 0 var(--s-gutter);
     padding: var(--space-8);
     border-radius: var(--radius-lg);

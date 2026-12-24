@@ -2,23 +2,21 @@
   import { Button, EmptyState, ErrorState, errorMessage, pushToast } from '@aelytud/kronos-ui';
   import { onMount } from 'svelte';
   import { personalApi } from '$lib/api/personal.js';
-  import Backdrop from '$lib/components/Backdrop.svelte';
+  import Banner from '$lib/components/Banner.svelte';
   import HomeSkeleton from '$lib/components/HomeSkeleton.svelte';
   import MediaRow from '$lib/components/MediaRow.svelte';
   import PosterCard from '$lib/components/PosterCard.svelte';
   import ProgressCard from '$lib/components/ProgressCard.svelte';
   import StaleNote from '$lib/components/StaleNote.svelte';
-  import TitleHead from '$lib/components/TitleHead.svelte';
-  import { titleHref, watchHref } from '$lib/links.js';
   import { catalogs, home, loadCatalogs, loadHome } from '$lib/state/browse.svelte.js';
-  import type { HomeRow, Progress } from '$lib/types/media.js';
+  import type { HomeRow, Progress, TitleSummary } from '$lib/types/media.js';
 
   onMount(() => {
     void loadHome();
     if (!catalogs.data) void loadCatalogs();
   });
 
-  const hero = $derived(home.data?.hero ?? null);
+  const heroes = $derived(home.data?.heroes ?? []);
   /** Taken out of "Continue watching" on this visit; a refresh still on its way does not bring them back. */
   let removed = $state.raw<ReadonlySet<string>>(new Set());
   const rows = $derived(
@@ -26,9 +24,8 @@
       .map((r) => ({ ...r, progress: r.progress.filter((p) => !removed.has(p.titleId)) }))
       .filter((r) => (r.style === 'progress' ? r.progress : r.items).length > 0)
   );
-  const started = $derived(
-    hero && rows.flatMap((r) => r.progress).find((p) => p.titleId === hero.id && p.kind === hero.kind && !p.watched && p.positionSecs > 0)
-  );
+  const started = (title: TitleSummary): Progress | undefined =>
+    rows.flatMap((r) => r.progress).find((p) => p.titleId === title.id && p.kind === title.kind && !p.watched && p.positionSecs > 0);
 
   function moreHref(row: HomeRow): string | undefined {
     if (row.id === 'watchlist') return '/list';
@@ -67,16 +64,7 @@
     {#if home.error}
       <div class="note"><StaleNote message={home.error} busy={home.busy} onretry={() => void loadHome()} /></div>
     {/if}
-    {#if hero}
-      <Backdrop src={hero.background}>
-        <TitleHead title={hero} level={2} />
-        {#if hero.description}<p class="about">{hero.description}</p>{/if}
-        <div class="acts">
-          <Button variant="primary" icon="play" href={watchHref(hero.kind, hero.id, started?.videoId)}>{started ? 'Resume' : 'Play'}</Button>
-          <Button href={titleHref(hero.kind, hero.id)}>More</Button>
-        </div>
-      </Backdrop>
-    {/if}
+    {#if heroes.length}<Banner titles={heroes} {started} />{/if}
 
     {#each rows as row (row.id)}
       {#if row.style === 'progress'}
@@ -89,7 +77,7 @@
         </MediaRow>
       {/if}
     {:else}
-      {#if !hero}
+      {#if !heroes.length}
         <EmptyState title="Nothing to show yet" description="No catalog answered and the library is empty. Whoever runs this server can check the metadata addons and the library.">
           {#snippet action()}<Button icon="refresh" loading={home.busy} onclick={() => void loadHome()}>Look again</Button>{/snippet}
         </EmptyState>
@@ -107,22 +95,6 @@
   }
   .note {
     padding: 0 var(--s-gutter);
-  }
-  .about {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    margin: var(--space-3) 0 0;
-    max-width: 56ch;
-    overflow: hidden;
-    font-size: 15px;
-    line-height: 22px;
-  }
-  .acts {
-    display: flex;
-    gap: var(--space-2);
-    margin-top: var(--space-5);
   }
   .sr {
     position: absolute;

@@ -7,13 +7,15 @@
     titles: TitleSummary[];
     /** Placeholder cards after the titles. */
     pending?: number;
+    showKind?: boolean;
+    onpick?: (title: TitleSummary) => void;
   }
-  let { titles, pending = 0 }: Props = $props();
+  let { titles, pending = 0, showKind = false, onpick }: Props = $props();
 </script>
 
 <ul aria-busy={pending > 0}>
   {#each titles as title, i (`${title.kind}/${title.id}`)}
-    <li><PosterCard {title} eager={i < 6} /></li>
+    <li onclickcapture={() => onpick?.(title)}><PosterCard {title} {showKind} eager={i < 6} /></li>
   {/each}
   {#each { length: pending } as _, i (i)}
     <li class="ghost" aria-hidden="true"><Skeleton shape="block" height="auto" /><Skeleton width="70%" /></li>

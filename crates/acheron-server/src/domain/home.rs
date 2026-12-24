@@ -1,14 +1,14 @@
-//! Rows and hero of the home page.
+//! Rows and banner of the home page.
 
-use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::collections::HashSet;
 
 use acheron_core::media::{CatalogInfo, MediaKind, TitleSummary};
 use acheron_core::user::Progress;
-use chrono::NaiveDate;
 use serde::Serialize;
 
-/// The hero comes from the top of the catalog, the rest is less known.
+/// The banner shows the top of each catalog, the rest is less known.
 const HERO_CANDIDATES: usize = 12;
+const HEROES: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -82,20 +82,35 @@ pub fn catalog_title(info: &CatalogInfo) -> String {
     }
 }
 
-/// A title with a large picture, the same one all day. The choice hangs on the title and not on
-/// its position, so a reordered catalog does not change it.
-pub fn hero(items: &[TitleSummary], day: NaiveDate) -> Option<TitleSummary> {
-    let has_text = |t: &TitleSummary| t.description.as_ref().is_some_and(|d| !d.is_empty());
-    items
+/// What the banner turns through: the top titles of the catalogs, taken in turns so that movies
+/// and series mix. Only titles with a large picture and a text.
+pub fn heroes(catalogs: &[HomeRow]) -> Vec<TitleSummary> {
+    let mut tops: Vec<_> = catalogs
         .iter()
-        .take(HERO_CANDIDATES)
-        .filter(|t| t.background.is_some())
-        .max_by_key(|t| {
-            let mut hasher = DefaultHasher::new();
-            (day, &t.id).hash(&mut hasher);
-            (has_text(t), t.logo.is_some(), hasher.finish())
+        .map(|row| {
+            row.items
+                .iter()
+                .take(HERO_CANDIDATES)
+                .filter(|t| t.background.is_some())
+                .filter(|t| t.description.as_ref().is_some_and(|d| !d.is_empty()))
         })
-        .cloned()
+        .collect();
+    let mut seen = HashSet::new();
+    let mut chosen = Vec::new();
+    loop {
+        let before = chosen.len();
+        for top in &mut tops {
+            if let Some(title) = top.find(|t| seen.insert((t.kind, t.id.clone()))) {
+                chosen.push(title.clone());
+                if chosen.len() == HEROES {
+                    return chosen;
+                }
+            }
+        }
+        if chosen.len() == before {
+            return chosen;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -139,25 +154,23 @@ mod tests {
     }
 
     #[test]
-    fn the_hero_is_illustrated_and_stable_for_a_day() {
-        let day = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
-        let mut items: Vec<_> = (0..8)
-            .map(|i| title(&format!("t{i}"), true, "text"))
-            .collect();
-        items.push(title("plain", false, "text"));
-        items.push(title("silent", true, ""));
-        let chosen = hero(&items, day);
-        assert!(chosen.is_some());
-        items.reverse();
-        assert_eq!(hero(&items, day), chosen);
+    fn the_banner_mixes_the_tops_of_the_catalogs() {
+        let row = |ids: &[&str]| {
+            let items = ids.iter().map(|id| title(id, true, "text")).collect();
+            HomeRow::catalog(&info("Popular", MediaKind::Movie), items)
+        };
+        let ids =
+            |rows: &[HomeRow]| -> Vec<String> { heroes(rows).into_iter().map(|t| t.id).collect() };
 
-        let over_a_month: std::collections::HashSet<_> = day
-            .iter_days()
-            .take(30)
-            .map(|d| hero(&items, d).unwrap().id)
-            .collect();
-        assert!(over_a_month.len() > 3);
-        assert!(!over_a_month.contains("plain") && !over_a_month.contains("silent"));
-        assert_eq!(hero(&[title("plain", false, "text")], day), None);
+        let mut movies = row(&["a", "b", "c", "d", "e"]);
+        assert_eq!(
+            ids(&[movies.clone(), row(&["x", "a", "y"])]),
+            ["a", "x", "b", "y", "c", "d"]
+        );
+
+        movies.items[0] = title("a", false, "text");
+        movies.items[1] = title("b", true, "");
+        assert_eq!(ids(&[movies]), ["c", "d", "e"]);
+        assert_eq!(heroes(&[]), []);
     }
 }

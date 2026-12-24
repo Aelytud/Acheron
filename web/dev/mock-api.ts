@@ -162,11 +162,11 @@ r.get('/api/v1/status', () => ({
   playback: { active: sessions.size, maxSessions: 12, maxTranscodes: 2 }
 }));
 r.get('/api/v1/home', () => {
-  if (mood === 'empty') return { hero: null, rows: [] };
+  if (mood === 'empty') return { heroes: [], rows: [] };
   const row = (id: string, title: string, items: unknown[], catalogId: string | null = null) => ({ id, title, style: 'poster', catalogId, items, progress: [] });
   const local = [LOCAL, find('movie', 'tt4729430'), find('movie', 'tt1160419'), find('movie', 'tt0095016'), find('series', 'tt5875444')];
   return {
-    hero: byName('movie', 'Dune: Part Two'),
+    heroes: [byName('movie', 'Dune: Part Two'), ...[0, 1, 2].flatMap((i) => [TITLES.series[i]!, TITLES.movie[i]!])].slice(0, 6),
     rows: [
       { id: 'continue', title: 'Continue watching', style: 'progress', catalogId: null, items: [], progress: latest().filter((p) => !p.watched && p.updatedAt > (hidden.get(p.titleId) ?? '')) },
       row('watchlist', 'My list', watchlist.map((w) => w.title)),

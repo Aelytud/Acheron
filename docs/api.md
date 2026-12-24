@@ -10,7 +10,7 @@ Permission: `media.watch` for everything, plus the one named in the table.
 | --- | --- | --- |
 | GET `/instance` | | `{ name, version, sourcesConfigured, libraryConfigured }` |
 | GET `/status` | `system.read` | `{ aiostreams: { configured, ok, version, error }, library: ScanStatus, playback: { active, maxSessions, maxTranscodes } }` |
-| GET `/home` | | `{ hero: TitleSummary?, rows: HomeRow[] }` |
+| GET `/home` | | `{ heroes: TitleSummary[], rows: HomeRow[] }` |
 | DELETE `/home/continue/{titleId}` | | 204; hides the title in "Continue watching" until it is watched again, history and watched marks stay |
 | GET `/catalogs` | | `{ items: CatalogInfo[] }` |
 | GET `/catalogs/{id}?genre=&skip=` | | `CatalogPage` |

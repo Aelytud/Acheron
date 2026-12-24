@@ -78,7 +78,8 @@ export interface HomeRow {
 }
 
 export interface Home {
-  hero: TitleSummary | null;
+  /** Turned through by the banner, most popular first. */
+  heroes: TitleSummary[];
   rows: HomeRow[];
 }
 

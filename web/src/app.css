@@ -12,6 +12,8 @@
   /* Width of a poster: rows show a cut-off card at the end, so it is clear that they scroll. */
   --poster: clamp(124px, 11.6vw, 184px);
   --still: clamp(232px, 21vw, 328px);
+  /* Low enough that the first row shows without scrolling. */
+  --banner-h: clamp(320px, 44vh, 440px);
 }
 @media (max-width: 720px) {
   /* The kit sets the gutter on every themed element, so do the same. */

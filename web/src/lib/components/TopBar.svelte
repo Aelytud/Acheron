@@ -44,7 +44,8 @@
       <a href={link.href} aria-current={link.on ? 'page' : undefined}>{link.label}</a>
     {/each}
   </nav>
-  <a class="search" href="/search" aria-current={path === '/search' ? 'page' : undefined}>
+  <!-- The search page has its own field. -->
+  <a class={['search', { 'is-here': path === '/search' }]} href="/search">
     <Icon name="search" size={16} />
     <span>Search</span>
     <Kbd combo="/" />
@@ -114,6 +115,9 @@
     box-shadow: inset 0 0 0 1px var(--line-strong);
     color: var(--ink-muted);
     text-decoration: none;
+  }
+  .search.is-here {
+    visibility: hidden;
   }
   .search:hover {
     box-shadow: inset 0 0 0 1px var(--control-border);

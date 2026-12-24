@@ -1,11 +1,16 @@
 <script lang="ts">
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
-  import { EmptyState, ErrorState, Input, errorMessage } from '@aelytud/kronos-ui';
+  import { Button, EmptyState, ErrorState, Input, Segmented, errorMessage } from '@aelytud/kronos-ui';
   import { onMount } from 'svelte';
   import { browseApi } from '$lib/api/browse.js';
+  import MediaRow from '$lib/components/MediaRow.svelte';
+  import PosterCard from '$lib/components/PosterCard.svelte';
   import PosterGrid from '$lib/components/PosterGrid.svelte';
-  import type { TitleSummary } from '$lib/types/media.js';
+  import TopHit from '$lib/components/TopHit.svelte';
+  import { catalogs, home, loadCatalogs, loadHome } from '$lib/state/browse.svelte.js';
+  import { recentSearches } from '$lib/state/recent-searches.svelte.js';
+  import type { MediaKind, TitleSummary } from '$lib/types/media.js';
 
   const DEBOUNCE_MS = 300;
 
@@ -20,7 +25,38 @@
 
   const wanted = $derived(query.trim());
 
-  onMount(() => document.querySelector<HTMLInputElement>('input[data-search]')?.focus());
+  type Filter = 'all' | MediaKind;
+  let filter = $state<Filter>('all');
+  const ofKind = (kind: MediaKind): number => results?.filter((t) => t.kind === kind).length ?? 0;
+  const filters = $derived([
+    { value: 'all', label: `All ${results?.length ?? 0}` },
+    { value: 'movie', label: `Movies ${ofKind('movie')}` },
+    { value: 'series', label: `Series ${ofKind('series')}` }
+  ]);
+  const mixed = $derived(ofKind('movie') > 0 && ofKind('series') > 0);
+  const shown = $derived((results ?? []).filter((t) => !mixed || filter === 'all' || t.kind === filter));
+
+  // Before the first letter: what others watch and the genres, instead of an empty page.
+  const popular = $derived((home.data?.rows ?? []).filter((r) => r.catalogId && r.items.length).slice(0, 2));
+  const genres = $derived(
+    (['movie', 'series'] as const).flatMap((kind) => {
+      const catalog = catalogs.data?.find((c) => c.kind === kind && c.genres.length);
+      if (!catalog) return [];
+      const base = `/${kind === 'movie' ? 'movies' : 'series'}?catalog=${encodeURIComponent(catalog.id)}&genre=`;
+      return [{ title: kind === 'movie' ? 'Movies by genre' : 'Series by genre', items: catalog.genres.slice(0, 16).map((name) => ({ name, href: base + encodeURIComponent(name) })) }];
+    })
+  );
+
+  const field = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>('input[data-search]');
+  onMount(() => {
+    field()?.focus();
+    if (!home.data) void loadHome();
+    if (!catalogs.data) void loadCatalogs();
+  });
+  function repeat(q: string): void {
+    query = q;
+    field()?.focus();
+  }
 
   $effect(() => {
     const q = wanted;
@@ -44,6 +80,7 @@
         try {
           results = await browseApi.search(q, abort.signal);
           answered = q;
+          filter = 'all';
           error = null;
         } catch (err) {
           if (abort.signal.aborted) return;
@@ -61,16 +98,27 @@
   });
 </script>
 
+{#snippet suggestions()}
+  {#each popular as row (row.id)}
+    <div class="row">
+      <MediaRow title={row.title} items={row.items} key={(t) => `${t.kind}/${t.id}`}>
+        {#snippet card(title)}<PosterCard {title} />{/snippet}
+      </MediaRow>
+    </div>
+  {/each}
+{/snippet}
+
 <svelte:head><title>Search, Acheron</title></svelte:head>
 
 <div class="page">
-  <h1 class="u-page-title">Search</h1>
-  <form role="search" onsubmit={(e) => e.preventDefault()}>
+  <h1 class="sr">Search</h1>
+  <form role="search" onsubmit={(e) => { e.preventDefault(); if (results?.length) recentSearches.add(answered); field()?.blur(); }}>
     <Input
       type="search"
+      large
       icon="search"
-      aria-label="Search films and series"
-      placeholder="Film or series"
+      aria-label="Search movies and series"
+      placeholder="Search movies and series"
       autocomplete="off"
       spellcheck={false}
       enterkeyhint="search"
@@ -79,36 +127,86 @@
     />
   </form>
 
-  <p class="state" role="status">
-    {#if results && results.length > 0 && !error}
-      {results.length === 1 ? '1 title' : `${results.length} titles`} for “{answered}”{busy ? ', searching again' : ''}
-    {/if}
-  </p>
-
   {#if wanted.length < 2}
-    <EmptyState align="start" title="What do you want to watch?" description="Type at least two letters. Titles of your own library come first." />
+    {#if recentSearches.list.length}
+      <section class="block" aria-labelledby="recent">
+        <header><h2 id="recent" class="ac-heading">Recent searches</h2><Button size="sm" variant="ghost" onclick={() => recentSearches.clear()}>Clear</Button></header>
+        <div class="words">{#each recentSearches.list as q (q)}<Button size="sm" icon="clock" onclick={() => repeat(q)}>{q}</Button>{/each}</div>
+      </section>
+    {/if}
+    {#each genres as group (group.title)}
+      <section class="block" aria-label={group.title}>
+        <header><h2 class="ac-heading">{group.title}</h2></header>
+        <div class="words">{#each group.items as g (g.name)}<Button size="sm" href={g.href}>{g.name}</Button>{/each}</div>
+      </section>
+    {/each}
+    {@render suggestions()}
   {:else if error}
-    <ErrorState title="The search did not work" description={error} onretry={() => (attempt += 1)} />
+    <div class="block"><ErrorState title="The search did not work" description={error} onretry={() => (attempt += 1)} /></div>
   {:else if results === null}
-    <PosterGrid titles={[]} pending={12} />
+    <div class="block"><PosterGrid titles={[]} pending={12} /></div>
   {:else if results.length === 0 && !busy}
-    <EmptyState align="start" title="No title for “{answered}”" description="Check the spelling, or try the original title." />
+    <div class="block"><EmptyState align="start" title="No title for “{answered}”" description="Check the spelling, or try the original title. Meanwhile, this is what others watch." /></div>
+    {@render suggestions()}
   {:else}
-    <PosterGrid titles={results} />
+    <div class={['block', { 'is-old': busy && answered !== wanted }]}>
+      <div class="bar">
+        <p role="status">{results.length === 1 ? '1 title' : `${results.length} titles`} for “{answered}”</p>
+        {#if mixed}<Segmented items={filters} value={filter} onchange={(v) => (filter = v as Filter)} />{/if}
+      </div>
+      {#if shown[0]}<TopHit title={shown[0]} onpick={() => recentSearches.add(answered)} />{/if}
+      <PosterGrid titles={shown.slice(1)} showKind={mixed && filter === 'all'} onpick={() => recentSearches.add(answered)} />
+    </div>
   {/if}
 </div>
 
 <style>
   .page {
-    padding: var(--space-8) var(--s-gutter) 0;
+    padding-top: var(--space-6);
   }
-  form {
-    max-width: 560px;
-    margin-top: var(--space-4);
+  form,
+  .block {
+    padding: 0 var(--s-gutter);
   }
-  .state {
-    min-height: 20px;
-    margin: var(--space-3) 0 var(--space-5);
+  .block,
+  .row {
+    margin-top: var(--space-8);
+  }
+  .block header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 28px;
+    margin-bottom: var(--space-2);
+  }
+  .words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 36px;
+    margin-bottom: var(--space-4);
+  }
+  .bar p {
+    margin: 0;
     color: var(--ink-muted);
+  }
+  /* The old answer stays until the new one is there. */
+  .is-old {
+    opacity: 0.56;
+    transition: opacity var(--dur-3) var(--ease-out) 150ms;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 </style>
