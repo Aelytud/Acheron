@@ -17,7 +17,7 @@ use serde::de::DeserializeOwned;
 use tokio::sync::OnceCell;
 use url::Url;
 
-use crate::walk::{FileSource, FolderContent, FoundFile, is_sample, is_skipped};
+use crate::walk::{FileSource, FolderContent, FoundFile, drop_extras, is_sample, is_skipped};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Seafile walks the whole library for the list.
@@ -77,13 +77,15 @@ impl Seafile {
 
     pub async fn list(&self) -> FolderContent {
         match self.entries().await {
-            Ok(entries) => FolderContent {
-                files: entries.iter().filter_map(found).collect(),
-                unsettled: HashSet::new(),
-                broken_links: Vec::new(),
-                is_complete: true,
-                problems: Vec::new(),
-            },
+            Ok(entries) => {
+                let mut files = entries.iter().filter_map(found).collect();
+                drop_extras(&mut files, &HashSet::new());
+                FolderContent {
+                    files,
+                    is_complete: true,
+                    ..FolderContent::default()
+                }
+            }
             Err(error) => FolderContent {
                 problems: vec![format!(
                     "Library \"{}\": {error}. Its files are kept.",

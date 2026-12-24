@@ -193,6 +193,7 @@ pub fn walk(folder: &LibraryFolder, is_cancelled: impl Fn() -> bool) -> FolderCo
             "Folder \"{name}\" contains {unusable_names} files whose names are not valid UTF-8. They are skipped."
         ));
     }
+    drop_extras(&mut content.files, &content.unsettled);
     content.is_complete = unreadable == 0;
     content
 }
@@ -241,10 +242,40 @@ pub fn is_skipped(name: &str, is_folder: bool, depth: usize) -> bool {
         .and_then(OsStr::to_str)
         .is_some_and(|e| VIDEO_EXTENSIONS.contains(&e));
     !is_video
-        || path
-            .file_stem()
-            .and_then(OsStr::to_str)
-            .is_some_and(|s| EXTRA.is_match(s))
+}
+
+/// Drops trailers and other extras that lie next to their movie. On its own, a file with such a
+/// name is what someone wants to watch.
+pub fn drop_extras(files: &mut Vec<FoundFile>, unsettled: &HashSet<String>) {
+    let main: HashSet<(String, String)> = files
+        .iter()
+        .map(|f| f.path.as_str())
+        .chain(unsettled.iter().map(String::as_str))
+        .map(folder_and_stem)
+        .filter(|(_, stem)| !EXTRA.is_match(stem))
+        .collect();
+    files.retain(|file| {
+        let (folder, stem) = folder_and_stem(&file.path);
+        let Some(suffix) = EXTRA.find(&stem) else {
+            return true;
+        };
+        let title = stem[..suffix.start()].trim_end();
+        let is_in_own_folder = folder
+            .rsplit('/')
+            .next()
+            .is_some_and(|f| f.starts_with(title));
+        !main.iter().any(|(other, movie)| {
+            *other == folder && (is_in_own_folder || movie.starts_with(title))
+        })
+    });
+}
+
+/// In lower case.
+fn folder_and_stem(path: &str) -> (String, String) {
+    let path = path.to_lowercase();
+    let (folder, name) = path.rsplit_once('/').unwrap_or(("", &path));
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    (folder.to_owned(), stem.to_owned())
 }
 
 pub fn is_sample(path: &Path, size_bytes: u64) -> bool {
@@ -262,4 +293,45 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
         .map(OsStr::to_str)
         .collect();
     Some(parts?.join("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_trailer_is_an_extra_only_next_to_its_movie() {
+        let mut files: Vec<FoundFile> = [
+            "Movies/ATG Highlights Movie.mov",
+            "Movies/ATG Mutten Trailer.mp4",
+            "Movies/Dune.2021.1080p.mkv",
+            "Movies/Dune-trailer.mp4",
+            "Film (2010)/a8f3c9.mkv",
+            "Film (2010)/Film-featurette.mkv",
+            "Film (2010)/trailer.mp4",
+            "Heat (1995)/Heat (1995)-trailer.mp4",
+            "Trailer.mp4",
+        ]
+        .into_iter()
+        .map(|path| FoundFile {
+            path: path.into(),
+            source: FileSource::Seafile(path.into()),
+            size_bytes: 1,
+            modified_at: DateTime::UNIX_EPOCH,
+        })
+        .collect();
+        drop_extras(&mut files, &HashSet::new());
+        let left: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(
+            left,
+            [
+                "Movies/ATG Highlights Movie.mov",
+                "Movies/ATG Mutten Trailer.mp4",
+                "Movies/Dune.2021.1080p.mkv",
+                "Film (2010)/a8f3c9.mkv",
+                "Heat (1995)/Heat (1995)-trailer.mp4",
+                "Trailer.mp4",
+            ]
+        );
+    }
 }

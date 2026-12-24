@@ -105,7 +105,7 @@ Title, year, season and episode are read from the file name. These names are mat
 - German names work too (`Der.Pate.1972.German.1080p.BluRay.mkv`, `Staffel 1/Folge 3`). A film with
   a name the metadata addon only knows in English needs the year.
 - An IMDb id in the name decides at once: `Der Pate (1972) {imdb-tt0068646}.mkv`.
-- Samples, trailers, extras, hidden files and unfinished downloads are skipped.
+- Samples, hidden files and unfinished downloads are skipped, trailers and other extras if they lie next to their movie.
 
 A file that a scan no longer finds is hidden, not deleted: when it reappears, also under another
 name or in another folder, it has its match and its progress again. Only after 14 days is it removed
