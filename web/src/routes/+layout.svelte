@@ -16,6 +16,8 @@
 
   const path = $derived(page.url.pathname);
   const bare = $derived(path.startsWith('/login') || path.startsWith('/watch/'));
+  /** Settings and administration stay plain, as in the other apps. */
+  const plain = $derived(['/settings', '/access', '/tokens'].some((p) => path.startsWith(p)));
   let shortcuts = $state(false);
 
   function openSearch(): void {
@@ -50,7 +52,7 @@
 {#if bare}
   {@render children()}
 {:else}
-  <div class="mist" aria-hidden="true"><AsciiLayer variant="mist" cell={13} strength={0.16} speed={0.7} interactive={false} drift /></div>
+  {#if !plain}<div class="mist" aria-hidden="true"><AsciiLayer variant="mist" cell={13} strength={0.16} speed={0.7} interactive={false} drift /></div>{/if}
   <a class="u-skip" href="#content">Skip to content</a>
   <TopBar onshortcuts={() => (shortcuts = true)} />
   <main id="content" class="u-main-row ac-page" data-nav-main>
