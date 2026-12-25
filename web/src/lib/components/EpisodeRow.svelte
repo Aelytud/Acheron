@@ -11,12 +11,14 @@
     episode: Episode;
     progress: Progress | null;
     inLibrary: boolean;
+    /** The one "Play" of the title opens. */
+    isNext?: boolean;
     /** The mark is being saved. */
     busy: boolean;
     onwatched: (watched: boolean) => void;
     onsources: () => void;
   }
-  let { titleId, episode, progress, inLibrary, busy, onwatched, onsources }: Props = $props();
+  let { titleId, episode, progress, inLibrary, isNext = false, busy, onwatched, onsources }: Props = $props();
 
   const released = $derived(!episode.releasedAt || new Date(episode.releasedAt).getTime() <= Date.now());
   const playable = $derived(released || inLibrary);
@@ -24,6 +26,7 @@
   const left = $derived(progress && !watched && progress.positionSecs > 0 ? progress.durationSecs - progress.positionSecs : 0);
   const facts = $derived(
     [
+      isNext && !progress ? 'Up next' : '',
       episode.releasedAt ? (released ? dateText(episode.releasedAt) : `Coming ${dateText(episode.releasedAt)}`) : '',
       watched ? 'Watched' : left > 0 ? `${minutes(left)} left` : '',
       inLibrary ? 'On this server' : ''

@@ -58,7 +58,7 @@
     display: flex;
     align-items: baseline;
     gap: var(--space-4);
-    min-height: 28px;
+    min-height: 24px;
     padding: 0 var(--s-gutter);
   }
   header a {
@@ -79,7 +79,8 @@
     display: none;
     align-self: center;
     gap: var(--space-1);
-    margin: 0 calc(-1 * var(--space-2)) 0 auto;
+    /* Taller than the heading, but level with it. */
+    margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) auto;
   }
   @media (hover: hover) and (pointer: fine) {
     .arrows {
@@ -93,7 +94,7 @@
     gap: var(--space-4);
     margin: 0;
     /* Room for the focus ring, which would be cut off by the scroll container. */
-    padding: var(--space-2) var(--s-gutter) var(--space-1);
+    padding: var(--space-3) var(--s-gutter) var(--space-1);
     list-style: none;
     overflow-x: auto;
     overscroll-behavior-x: contain;

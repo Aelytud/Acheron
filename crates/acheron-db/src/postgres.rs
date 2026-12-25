@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use acheron_core::media::{
-    ImageInfo, ImageSlot, LOCAL_PREFIX, LibraryFile, MediaKind, TitleEdit, TitleExtra, TitleImage,
-    TitleSummary,
+    FileScenes, Focus, ImageInfo, ImageSlot, LOCAL_PREFIX, LibraryFile, MediaKind, Scene,
+    TitleEdit, TitleExtra, TitleImage, TitleSummary,
 };
 use acheron_core::ports::Store;
 use acheron_core::user::{ApiToken, Opinion, Preferences, Progress, WatchlistEntry};
@@ -38,7 +38,8 @@ impl PostgresStore {
         .await
         .map_err(db_error)?;
         let images = sqlx::query(
-            "SELECT title_id, slot, automatic, updated_at FROM title_images
+            "SELECT title_id, slot, automatic, focus_x, focus_y, revision, updated_at
+             FROM title_images
              WHERE $1::TEXT IS NULL OR title_id = $1 ORDER BY slot DESC",
         )
         .bind(title_id)
@@ -58,6 +59,8 @@ impl PostgresStore {
             extras.entry(id).or_default().images.push(ImageInfo {
                 slot,
                 automatic: row.try_get("automatic").map_err(db_error)?,
+                focus: focus(row)?,
+                revision: row.try_get("revision").map_err(db_error)?,
                 updated_at: row.try_get("updated_at").map_err(db_error)?,
             });
         }
@@ -66,6 +69,16 @@ impl PostgresStore {
             .map(|(title_id, extra)| TitleExtra { title_id, ..extra })
             .collect())
     }
+}
+
+fn focus(row: &PgRow) -> CoreResult<Option<Focus>> {
+    let part = |name: &str| -> CoreResult<Option<u8>> {
+        let value: Option<i16> = row.try_get(name).map_err(db_error)?;
+        Ok(value.and_then(|v| u8::try_from(v).ok()))
+    };
+    Ok(part("focus_x")?
+        .zip(part("focus_y")?)
+        .map(|(x, y)| Focus { x, y }))
 }
 
 macro_rules! progress_columns {
@@ -433,6 +446,11 @@ impl Store for PostgresStore {
                 .await
                 .map_err(db_error)?;
         }
+        sqlx::query("DELETE FROM scene_files WHERE file_id = ANY($1)")
+            .bind(ids)
+            .execute(&self.pool)
+            .await
+            .map_err(db_error)?;
         Ok(())
     }
 
@@ -471,8 +489,8 @@ impl Store for PostgresStore {
 
     async fn title_image(&self, title_id: &str, slot: ImageSlot) -> CoreResult<TitleImage> {
         let row = sqlx::query(
-            "SELECT content_type, bytes, automatic, updated_at FROM title_images
-             WHERE title_id = $1 AND slot = $2",
+            "SELECT content_type, bytes, automatic, focus_x, focus_y, revision, updated_at
+             FROM title_images WHERE title_id = $1 AND slot = $2",
         )
         .bind(title_id)
         .bind(slot.as_str())
@@ -484,6 +502,8 @@ impl Store for PostgresStore {
             content_type: row.try_get("content_type").map_err(db_error)?,
             bytes: row.try_get("bytes").map_err(db_error)?,
             automatic: row.try_get("automatic").map_err(db_error)?,
+            focus: focus(&row)?,
+            revision: row.try_get("revision").map_err(db_error)?,
             updated_at: row.try_get("updated_at").map_err(db_error)?,
         })
     }
@@ -495,12 +515,16 @@ impl Store for PostgresStore {
         image: &TitleImage,
     ) -> CoreResult<()> {
         sqlx::query(
-            "INSERT INTO title_images (title_id, slot, content_type, bytes, automatic, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6)
+            "INSERT INTO title_images (title_id, slot, content_type, bytes, automatic, focus_x,
+                                       focus_y, revision, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
              ON CONFLICT (title_id, slot) DO UPDATE SET
                content_type = EXCLUDED.content_type,
                bytes = EXCLUDED.bytes,
                automatic = EXCLUDED.automatic,
+               focus_x = EXCLUDED.focus_x,
+               focus_y = EXCLUDED.focus_y,
+               revision = EXCLUDED.revision,
                updated_at = EXCLUDED.updated_at
              WHERE title_images.automatic OR NOT EXCLUDED.automatic",
         )
@@ -509,6 +533,9 @@ impl Store for PostgresStore {
         .bind(&image.content_type)
         .bind(&image.bytes)
         .bind(image.automatic)
+        .bind(image.focus.map(|f| i16::from(f.x)))
+        .bind(image.focus.map(|f| i16::from(f.y)))
+        .bind(image.revision)
         .bind(micros(image.updated_at))
         .execute(&self.pool)
         .await
@@ -524,6 +551,84 @@ impl Store for PostgresStore {
             .await
             .map_err(db_error)?;
         Ok(())
+    }
+
+    async fn files_with_scenes(&self) -> CoreResult<Vec<(Uuid, DateTime<Utc>)>> {
+        sqlx::query_as("SELECT file_id, modified_at FROM scene_files")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db_error)
+    }
+
+    async fn scenes(&self, files: &[Uuid]) -> CoreResult<Vec<FileScenes>> {
+        let found: Vec<(Uuid, DateTime<Utc>)> =
+            sqlx::query_as("SELECT file_id, modified_at FROM scene_files WHERE file_id = ANY($1)")
+                .bind(files)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(db_error)?;
+        let scenes: Vec<(Uuid, f64, Option<String>)> = sqlx::query_as(
+            "SELECT file_id, at_secs, title FROM scenes WHERE file_id = ANY($1) ORDER BY place",
+        )
+        .bind(files)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(found
+            .into_iter()
+            .map(|(file_id, modified_at)| FileScenes {
+                file_id,
+                modified_at,
+                scenes: scenes
+                    .iter()
+                    .filter(|(file, ..)| *file == file_id)
+                    .map(|(_, at_secs, title)| Scene {
+                        at_secs: *at_secs,
+                        title: title.clone(),
+                    })
+                    .collect(),
+            })
+            .collect())
+    }
+
+    async fn scene_picture(&self, file: Uuid, place: u16) -> CoreResult<Vec<u8>> {
+        sqlx::query_scalar("SELECT bytes FROM scenes WHERE file_id = $1 AND place = $2")
+            .bind(file)
+            .bind(i32::from(place))
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| CoreError::NotFound("Picture".into()))
+    }
+
+    async fn save_scenes(&self, scenes: &FileScenes, pictures: &[Vec<u8>]) -> CoreResult<()> {
+        let mut tx = self.pool.begin().await.map_err(db_error)?;
+        sqlx::query("DELETE FROM scene_files WHERE file_id = $1")
+            .bind(scenes.file_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        sqlx::query("INSERT INTO scene_files (file_id, modified_at) VALUES ($1, $2)")
+            .bind(scenes.file_id)
+            .bind(micros(scenes.modified_at))
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        for (place, (scene, bytes)) in (0_i16..).zip(scenes.scenes.iter().zip(pictures)) {
+            sqlx::query(
+                "INSERT INTO scenes (file_id, place, at_secs, title, bytes)
+                 VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(scenes.file_id)
+            .bind(place)
+            .bind(scene.at_secs)
+            .bind(&scene.title)
+            .bind(bytes)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        }
+        tx.commit().await.map_err(db_error)
     }
 
     async fn opinions(&self, user: &str) -> CoreResult<Vec<Opinion>> {

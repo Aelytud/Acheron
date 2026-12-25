@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use acheron_core::config::PlaybackConfig;
-use acheron_core::media::ImageSlot;
 use acheron_core::playback::{
-    MediaFacts, PlaybackInput, PlaybackMode, PlaybackRequest, SessionInfo, SubtitleTrack,
+    Canvas, Frame, FrameShape, Look, MediaFacts, PlaybackInput, PlaybackMode, PlaybackRequest,
+    SessionInfo, Shot, SubtitleTrack,
 };
 use acheron_core::ports::{MediaBody, Player};
 use acheron_core::stream::ExternalSubtitle;
@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::args::SubtitleOutput;
 use crate::decision::{self, Plan, VideoAction};
 use crate::hls::{self, Hls};
+use crate::look::Eye;
 use crate::probe::{self, Media};
 use crate::session::{self, External, Resources, Session, Source};
 use crate::{args, direct, frame, language, process, subtitles};
@@ -279,6 +280,23 @@ impl FfmpegPlayer {
         Ok(hls)
     }
 
+    /// For the library, a few at a time.
+    async fn media(&self, input: &PlaybackInput) -> CoreResult<Media> {
+        let _permit = self.probes.acquire().await.map_err(anyhow::Error::from)?;
+        probe::probe(&self.config.ffprobe, input, PROBE_TIMEOUT)
+            .await
+            .inspect_err(|_| {
+                metrics::counter!("acheron_playback_errors_total", "stage" => "probe").increment(1);
+            })
+    }
+
+    fn eye(&self) -> Eye<'_> {
+        Eye {
+            ffmpeg: &self.config.ffmpeg,
+            permits: &self.probes,
+        }
+    }
+
     /// Whether this ffmpeg can convert HDR colours properly.
     async fn can_tonemap(&self) -> bool {
         *self
@@ -523,14 +541,31 @@ impl Player for FfmpegPlayer {
         }
     }
 
+    async fn canvas(&self, input: &PlaybackInput) -> CoreResult<Canvas> {
+        let media = self.media(input).await?;
+        Ok(self.eye().canvas(input, &media).await)
+    }
+
+    async fn look(&self, input: &PlaybackInput) -> CoreResult<Look> {
+        let media = self.media(input).await?;
+        self.eye().look(input, &media).await
+    }
+
     async fn frame(
         &self,
         input: &PlaybackInput,
-        at_secs: f64,
-        slot: ImageSlot,
-    ) -> CoreResult<Vec<u8>> {
-        let _probe = self.probes.acquire().await.map_err(anyhow::Error::from)?;
-        frame::frame(&self.config.ffmpeg, input, at_secs, slot).await
+        canvas: &Canvas,
+        shot: Shot,
+        shape: FrameShape,
+    ) -> CoreResult<Frame> {
+        let can_tonemap = canvas.hdr.is_some() && self.can_tonemap().await;
+        // The very end has no picture any more.
+        let at_secs = canvas
+            .duration_secs
+            .map_or(shot.at_secs, |end| shot.at_secs.min((end - 0.5).max(0.0)));
+        let shot = Shot { at_secs, ..shot };
+        let _permit = self.probes.acquire().await.map_err(anyhow::Error::from)?;
+        frame::frame(&self.config.ffmpeg, input, canvas, shot, shape, can_tonemap).await
     }
 
     async fn subtitle(&self, owner: &str, id: Uuid, track: u32) -> CoreResult<String> {
@@ -553,13 +588,7 @@ impl Player for FfmpegPlayer {
     }
 
     async fn probe(&self, input: &PlaybackInput) -> CoreResult<MediaFacts> {
-        let _permit = self.probes.acquire().await.map_err(anyhow::Error::from)?;
-        let media = probe::probe(&self.config.ffprobe, input, PROBE_TIMEOUT)
-            .await
-            .inspect_err(|_| {
-                metrics::counter!("acheron_playback_errors_total", "stage" => "probe").increment(1);
-            })?;
-        Ok(media.facts())
+        Ok(self.media(input).await?.facts())
     }
 
     fn active_sessions(&self) -> usize {

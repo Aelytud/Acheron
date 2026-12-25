@@ -1,26 +1,92 @@
 use std::collections::HashMap;
 
 use acheron_core::access::LIBRARY_MANAGE;
-use acheron_core::media::{Episode, MediaKind, TitleDetail};
+use acheron_core::media::{
+    Episode, FileScenes, LibraryFile, MediaKind, Scene, TitleDetail, TitleSummary,
+};
 use acheron_core::stream::StreamInfo;
 use acheron_core::user::{Opinion, Progress};
 use axum::extract::State;
 use axum::http::StatusCode;
-use chrono::{SubsecRound as _, TimeDelta, Utc};
+use chrono::{DateTime, SubsecRound as _, TimeDelta, Utc};
 use futures_util::{StreamExt as _, TryStreamExt as _, stream};
 use kronos_http::{ApiError, Json, Path, Query};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
+use super::home::{or_empty, signals};
 use crate::access::Viewer;
+use crate::domain::extras::Extras;
+use crate::domain::home::HomeRow;
 use crate::domain::library;
 use crate::domain::progress::{NextUp, next_up};
 use crate::error::{AppResult, public_message};
+use crate::recommend::Shelves;
 use crate::state::AppState;
 use crate::titles::{LoadedTitle, check_id, files, is_local, load};
 
 /// Enough for the longest running series.
 const MAX_VIDEOS: usize = 2000;
 const PARALLEL_WRITES: usize = 8;
+const LIBRARY_ROW: usize = 20;
+
+/// A file of the title, for everybody who may see the library.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TitleVideo {
+    id: Uuid,
+    video_id: String,
+    name: String,
+    folder: String,
+    size_bytes: u64,
+    duration_secs: Option<f64>,
+    resolution: Option<String>,
+    video_codec: Option<String>,
+    audio_languages: Vec<String>,
+    /// Last change of the file, for own videos about the day they were made.
+    modified_at: DateTime<Utc>,
+    added_at: DateTime<Utc>,
+    scenes: Vec<ScenePicture>,
+}
+
+#[derive(Debug, Serialize)]
+struct ScenePicture {
+    #[serde(flatten)]
+    scene: Scene,
+    picture: String,
+}
+
+fn video(file: &LibraryFile, episodes: &[Episode], scenes: &[FileScenes]) -> TitleVideo {
+    let found = scenes.iter().find(|s| s.file_id == file.id);
+    let pictures = found.into_iter().flat_map(|found| {
+        let version = found.modified_at.timestamp_micros();
+        found.scenes.iter().enumerate().map(move |(n, scene)| {
+            // The number of scenes tells an older search of the same file apart.
+            let count = found.scenes.len();
+            ScenePicture {
+                scene: scene.clone(),
+                picture: format!(
+                    "/api/v1/library/files/{}/scenes/{n}?v={version}-{count}",
+                    found.file_id
+                ),
+            }
+        })
+    });
+    TitleVideo {
+        id: file.id,
+        video_id: library::video_id(file, episodes),
+        name: file.path.rsplit('/').next().unwrap_or_default().to_owned(),
+        folder: file.folder.clone(),
+        size_bytes: file.size_bytes,
+        duration_secs: file.duration_secs,
+        resolution: file.resolution.clone(),
+        video_codec: file.video_codec.clone(),
+        audio_languages: file.audio_languages.clone(),
+        modified_at: file.modified_at,
+        added_at: file.added_at,
+        scenes: pictures.collect(),
+    }
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +97,7 @@ pub struct TitlePage {
     progress: Vec<Progress>,
     next: Option<NextUp>,
     library_video_ids: Vec<String>,
+    files: Vec<TitleVideo>,
     /// `true` liked, `false` not for me.
     opinion: Option<bool>,
     /// The viewer may change name, texts and pictures.
@@ -43,11 +110,14 @@ pub async fn detail(
     Path((kind, id)): Path<(MediaKind, String)>,
 ) -> AppResult<Json<TitlePage>> {
     let LoadedTitle { detail, files } = load(&state, &viewer, kind, &id).await?;
-    let (watchlist, opinions, progress) = tokio::join!(
+    let ids: Vec<_> = files.iter().map(|f| f.id).collect();
+    let (watchlist, opinions, progress, scenes) = tokio::join!(
         state.store.watchlist(viewer.id()),
         state.store.opinions(viewer.id()),
         state.store.title_progress(viewer.id(), &id),
+        state.store.scenes(&ids),
     );
+    let scenes = scenes?;
     let progress = progress?;
     let mut library_video_ids: Vec<_> = files
         .iter()
@@ -56,6 +126,10 @@ pub async fn detail(
     library_video_ids.sort_unstable();
     library_video_ids.dedup();
     Ok(Json(TitlePage {
+        files: files
+            .iter()
+            .map(|f| video(f, &detail.episodes, &scenes))
+            .collect(),
         opinion: opinions?.iter().find(|o| o.title_id == id).map(|o| o.liked),
         editable: !files.is_empty() && viewer.0.has_permission(LIBRARY_MANAGE),
         in_watchlist: watchlist?.iter().any(|entry| entry.title.id == id),
@@ -70,6 +144,65 @@ pub async fn detail(
         progress,
         library_video_ids,
     }))
+}
+
+#[derive(Debug, Serialize)]
+pub struct Related {
+    rows: Vec<HomeRow>,
+}
+
+/// What to go on with below a title. Everything comes from the titles already in memory and from
+/// the library; no addon is asked.
+pub async fn related(
+    viewer: Viewer,
+    State(state): State<AppState>,
+    Path((kind, id)): Path<(MediaKind, String)>,
+) -> AppResult<Json<Related>> {
+    let LoadedTitle { detail, files } = load(&state, &viewer, kind, &id).await?;
+    let mut title = detail.summary;
+    // What a person added counts like what the catalog says.
+    for (names, added) in [
+        (&mut title.traits.cast, detail.cast),
+        (&mut title.traits.directors, detail.directors),
+    ] {
+        if !added.is_empty() {
+            *names = added;
+        }
+    }
+    let shelves = async {
+        let pool = state.pool.current();
+        if pool.titles.is_empty() {
+            return Vec::new();
+        }
+        let (signals, others) = signals(&state, viewer.id(), &pool).await;
+        let user = viewer.id().to_owned();
+        tokio::task::spawn_blocking(move || {
+            Shelves::new(&pool, &signals, &others, &user, Utc::now()).related(&title)
+        })
+        .await
+        .unwrap_or_default()
+    };
+    let (shelves, owned) = tokio::join!(shelves, neighbours(&state, &viewer, &files));
+    let mut rows: Vec<_> = shelves.into_iter().map(HomeRow::shelf).collect();
+    if !owned.is_empty() {
+        let row = HomeRow::posters("library", "More from the library", owned);
+        // Own videos lead to other own videos, films to similar films.
+        let place = if is_local(&id) { 0 } else { rows.len() };
+        rows.insert(place, row);
+    }
+    Ok(Json(Related { rows }))
+}
+
+/// Other titles of the library, those of the same folder first, then the newest.
+async fn neighbours(state: &AppState, viewer: &Viewer, own: &[LibraryFile]) -> Vec<TitleSummary> {
+    if own.is_empty() || !viewer.reads_library() {
+        return Vec::new();
+    }
+    let files = or_empty(state.store.library_files().await, "library");
+    let mut titles = library::neighbours(&files, own);
+    titles.truncate(LIBRARY_ROW);
+    Extras::new(or_empty(state.store.title_extras().await, "library")).apply(&mut titles);
+    titles
 }
 
 #[derive(Debug, Deserialize)]

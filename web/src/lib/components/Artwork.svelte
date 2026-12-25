@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { focusOf } from '$lib/picture.js';
+
   interface Props {
     src: string | null;
     /** Shown in place of a missing or broken picture. */
@@ -9,6 +11,7 @@
   }
   let { src, title, ratio = 'poster', eager = false }: Props = $props();
 
+  const focus = $derived(focusOf(src));
   let brokenSrc = $state<string | null>(null);
   const usable = $derived(src !== null && src !== brokenSrc);
 </script>
@@ -16,7 +19,7 @@
 <!-- The name is always written next to the picture, so the picture itself stays silent. -->
 <span class="ac-edge art is-{ratio}">
   {#if usable}
-    <img {src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (brokenSrc = src)} />
+    <img {src} alt="" style:object-position={focus} loading={eager ? 'eager' : 'lazy'} decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (brokenSrc = src)} />
   {:else}
     <span class="name" aria-hidden="true">{title}</span>
   {/if}

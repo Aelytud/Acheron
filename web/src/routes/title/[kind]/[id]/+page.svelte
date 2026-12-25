@@ -7,13 +7,21 @@
   import { browseApi } from '$lib/api/browse.js';
   import { personalApi } from '$lib/api/personal.js';
   import Backdrop from '$lib/components/Backdrop.svelte';
+  import Clamped from '$lib/components/Clamped.svelte';
   import EpisodeList from '$lib/components/EpisodeList.svelte';
+  import MediaRow from '$lib/components/MediaRow.svelte';
+  import Names from '$lib/components/Names.svelte';
+  import RelatedRows from '$lib/components/RelatedRows.svelte';
+  import SceneCard from '$lib/components/SceneCard.svelte';
   import SourceList from '$lib/components/SourceList.svelte';
   import StaleNote from '$lib/components/StaleNote.svelte';
+  import TitleActions from '$lib/components/TitleActions.svelte';
+  import TitleDetails from '$lib/components/TitleDetails.svelte';
   import TitleEditor from '$lib/components/TitleEditor.svelte';
   import TitleHead from '$lib/components/TitleHead.svelte';
-  import { episodeCode, episodeLine } from '$lib/format.js';
-  import { kindParam, watchHref } from '$lib/links.js';
+  import TrailerDialog from '$lib/components/TrailerDialog.svelte';
+  import { dateText, episodeCode, episodeLine, languageName, minutes, runtimeText } from '$lib/format.js';
+  import { kindParam, personHref, watchHref } from '$lib/links.js';
   import { Resource } from '$lib/state/resource.svelte.js';
   import type { TitlePage } from '$lib/types/media.js';
 
@@ -108,89 +116,124 @@
     return e ? `${title?.name}, ${episodeLine(e.season, e.episode, e.name)}` : title?.name;
   });
 
-  const credits = $derived(
-    title
-      ? [
-          { label: title.directors.length > 1 ? 'Directors' : 'Director', value: title.directors.join(', ') },
-          { label: 'Cast', value: title.cast.join(', ') },
-          { label: 'Genres', value: title.genres.join(', ') },
-          { label: 'Country', value: title.country ?? '' }
-        ].filter((c) => c.value)
-      : []
+  let trailer = $state(false);
+
+  /* ---------- what is known ---------- */
+
+  /** Where the person is in the video that "Play" opens. */
+  const place = $derived.by(() => {
+    const p = title?.progress.find((x) => x.videoId === videoId);
+    return p && !p.watched && p.positionSecs > 0 && p.durationSecs > 0 ? p : null;
+  });
+  const nextEpisode = $derived(kind === 'series' ? (title?.episodes.find((e) => e.videoId === videoId) ?? null) : null);
+  /** Under the buttons: which episode comes and how much is left. */
+  const placeText = $derived(
+    [nextEpisode && title?.next ? nextEpisode.name : null, place ? `${minutes(place.durationSecs - place.positionSecs)} left` : null].filter(Boolean).join(', ')
   );
-  const newTab = { target: '_blank', rel: 'noopener noreferrer' };
+
+  const file = $derived(title?.files[0] ?? null);
+  const facts = $derived.by(() => {
+    if (!title) return [];
+    if (isLocal && file)
+      return [
+        title.runtime ? runtimeText(title.runtime) : file.durationSecs ? minutes(file.durationSecs) : null,
+        file.resolution,
+        file.audioLanguages.map(languageName).join(', '),
+        title.year ? null : dateText(file.modifiedAt)
+      ];
+    const seasons = new Set(title.episodes.map((e) => e.season).filter((n) => n > 0)).size;
+    return [kind === 'series' ? (seasons > 1 ? `${seasons} seasons` : null) : runtimeText(title.runtime), title.files.length > 0 && kind === 'movie' ? 'On this server' : null];
+  });
+  const scenes = $derived(kind === 'movie' ? (title?.files.find((f) => f.scenes.length > 0)?.scenes ?? []) : []);
+  const isBare = $derived(title !== null && isLocal && title.editable && !title.description);
 </script>
 
 <svelte:head><title>{title?.name ?? 'Title'}, Acheron</title></svelte:head>
 
 <div class="page">
   {#if res.loading}
-    <div class="ghost" aria-busy="true" aria-label="Loading">
-      <div class="ghost-head"><Skeleton width={300} height={64} /><Skeleton width={260} /><Skeleton lines={3} /><Skeleton width={240} height={32} /></div>
+    <div aria-busy="true" aria-label="Loading">
+      <div class="ghost-head"><Skeleton width={300} height={64} /><Skeleton width={260} /><Skeleton lines={3} /><Skeleton width={240} height={40} /></div>
       {#if kind === 'series'}
-        {#each { length: 4 } as _, i (i)}
-          <div class="ghost-row"><Skeleton shape="block" height={117} /><div><Skeleton width="30%" /><Skeleton lines={2} /></div></div>
-        {/each}
+        <div class="ghost-list">
+          {#each { length: 4 } as _, i (i)}
+            <div class="ghost-row"><Skeleton shape="block" height="auto" /><div><Skeleton width="30%" /><Skeleton lines={2} /></div></div>
+          {/each}
+        </div>
       {/if}
     </div>
   {:else if !title}
-    {#if res.code === 'not_found'}
-      <EmptyState title="This title does not exist" description="It may have been removed from the library or from the catalog.">
-        {#snippet action()}<Button href="/">Go to the start page</Button>{/snippet}
-      </EmptyState>
-    {:else}
-      <ErrorState title="Could not load this title" description={res.error ?? undefined} onretry={() => void load()} />
-    {/if}
+    <div class="alone">
+      {#if res.code === 'not_found'}
+        <EmptyState title="This title does not exist" description="It may have been removed from the library or from the catalog.">
+          {#snippet action()}<Button href="/">Go to the start page</Button>{/snippet}
+        </EmptyState>
+      {:else}
+        <ErrorState title="Could not load this title" description={res.error ?? undefined} onretry={() => void load()} />
+      {/if}
+    </div>
   {:else}
     {#if res.error}<div class="note"><StaleNote message={res.error} busy={res.busy} onretry={() => void load()} /></div>{/if}
-    <Backdrop src={title.background}>
-      <TitleHead {title} facts={[title.runtime, title.libraryVideoIds.length > 0 && kind === 'movie' ? 'On this server' : null]} />
-      {#if title.description}<p class="about">{title.description}</p>{/if}
+    <Backdrop src={title.background} poster={title.poster}>
+      <TitleHead {title} {facts} />
+      {#if title.description}
+        {#key title.id}<Clamped text={title.description} />{/key}
+      {:else if isBare}
+        <p class="invite">Only the file is known so far. Add a name, a text or the people in it, and it looks like any other title.</p>
+      {/if}
+      {#if title.directors.length > 0 || title.cast.length > 0}
+        <p class="credits">
+          {#if title.directors.length > 0}<span>Directed by <Names names={title.directors.slice(0, 2)} href={personHref} /></span>{/if}
+          {#if title.cast.length > 0}<span>With <Names names={title.cast.slice(0, 3)} href={personHref} /></span>{/if}
+        </p>
+      {/if}
       <div class="acts">
-        {#if upcoming}
-          <Button variant="primary" icon="clock" disabled>Not released yet</Button>
-        {:else if videoId}
-          <Button variant="primary" icon="play" href={watchHref(kind, id, videoId)}>{playLabel}</Button>
-          <Button icon="layers" onclick={() => (sourcesFor = videoId)}>Choose source</Button>
-        {/if}
-        {#if !isLocal}
-          <Button icon={title.inWatchlist ? 'check' : 'plus'} loading={savingList} aria-pressed={title.inWatchlist} onclick={() => void toggleList()}>My list</Button>
-        {/if}
-      </div>
-      <div class="acts is-quiet">
-        {#if kind === 'movie' && !upcoming}
-          <Button variant="ghost" icon={movieWatched ? 'check-circle' : 'check'} aria-pressed={movieWatched} loading={saving.has(id)} onclick={() => void setWatched([id], !movieWatched)}>
-            {movieWatched ? 'Watched' : 'Mark as watched'}
-          </Button>
-        {/if}
-        {#if !isLocal}
-          <Button variant="ghost" icon={title.opinion === true ? 'check' : 'star'} aria-pressed={title.opinion === true} disabled={savingOpinion} tooltip="Shows more like this on your start page" onclick={() => void say(true)}>{title.opinion === true ? 'Liked' : 'Like'}</Button>
-          <Button variant="ghost" icon={title.opinion === false ? 'check' : 'eye-off'} aria-pressed={title.opinion === false} disabled={savingOpinion} tooltip="Keeps it and similar titles off your start page" onclick={() => void say(false)}>Not for me</Button>
-        {/if}
-        {#if title.editable}
-          <Button variant="ghost" icon="pencil" onclick={() => (editing = true)}>Edit</Button>
-        {/if}
-        {#if title.trailer}
-          <Button variant="ghost" icon="external-link" href="https://www.youtube.com/watch?v={encodeURIComponent(title.trailer)}" {...newTab} tooltip="Opens YouTube">Trailer</Button>
+        <div class="main">
+          {#if upcoming}
+            <Button variant="primary" icon="clock" disabled>Not released yet</Button>
+          {:else if videoId}
+            <Button variant="primary" icon="play" href={watchHref(kind, id, videoId)}>{playLabel}</Button>
+            {#if !isLocal || title.files.length > 1}<Button icon="layers" onclick={() => (sourcesFor = videoId)}>Choose source</Button>{/if}
+          {/if}
+          {#if title.trailer}<Button icon="monitor" onclick={() => (trailer = true)}>Trailer</Button>{/if}
+          {#if isBare}<Button icon="pencil" onclick={() => (editing = true)}>Add details</Button>{/if}
+        </div>
+        <TitleActions
+          inList={isLocal ? null : title.inWatchlist}
+          watched={kind === 'movie' && !upcoming ? movieWatched : null}
+          opinion={isLocal ? undefined : title.opinion}
+          busy={{ list: savingList, watched: saving.has(id), opinion: savingOpinion }}
+          onlist={() => void toggleList()}
+          onwatched={() => void setWatched([id], !movieWatched)}
+          onopinion={(liked) => void say(liked)}
+          onedit={title.editable && !isBare ? () => (editing = true) : undefined}
+        />
+        {#if placeText}
+          <div class="place">
+            {#if place}<span class="bar" aria-hidden="true"><i style:transform="scaleX({Math.min(1, place.positionSecs / place.durationSecs)})"></i></span>{/if}
+            <span>{placeText}</span>
+          </div>
         {/if}
       </div>
     </Backdrop>
 
-    <div class={['below', { 'is-series': kind === 'series' }]}>
+    <div class="below">
       {#if kind === 'series'}
         <div class="episodes">
           {#if title.episodes.length > 0}
-            <EpisodeList {title} {saving} onwatched={(ids, watched) => void setWatched(ids, watched)} onsources={(v) => (sourcesFor = v)} />
+            {#key title.id}<EpisodeList {title} {saving} onwatched={(ids, watched) => void setWatched(ids, watched)} onsources={(v) => (sourcesFor = v)} />{/key}
           {:else}
             <EmptyState align="start" title="No episodes known" description="The catalog lists this series without episodes." />
           {/if}
         </div>
       {/if}
-      {#if credits.length > 0}
-        <dl>
-          {#each credits as c (c.label)}<div><dt>{c.label}</dt><dd>{c.value}</dd></div>{/each}
-        </dl>
+      {#if scenes.length > 0}
+        <MediaRow title={scenes.some((s) => s.title) ? 'Chapters' : 'Scenes'} items={scenes} key={(s) => String(s.atSecs)} wide>
+          {#snippet card(scene)}<SceneCard {scene} href={watchHref(kind, id, id, null, scene.atSecs)} />{/snippet}
+        </MediaRow>
       {/if}
+      <RelatedRows {kind} {id} />
+      <TitleDetails {title} onsources={() => (sourcesFor = videoId)} />
     </div>
   {/if}
 </div>
@@ -207,68 +250,84 @@
   {/if}
 </Drawer>
 
+{#if trailer && title?.trailer}<TrailerDialog video={title.trailer} name={title.name} onclose={() => (trailer = false)} />{/if}
+
 {#if editing && title}
   <TitleEditor {kind} {id} onclose={() => (editing = false)} onchanged={() => void load()} />
 {/if}
 
 <style>
-  .page {
-    padding-top: var(--space-4);
-  }
   .note {
-    padding: 0 var(--s-gutter) var(--space-4);
+    padding: var(--space-4) var(--s-gutter) 0;
   }
-  .about {
+  .alone {
+    padding: var(--space-8) var(--s-gutter) 0;
+  }
+  .invite,
+  .credits {
     margin: var(--space-3) 0 0;
-    max-width: 58ch;
-    font-size: 15px;
+    color: var(--ink-muted);
     line-height: 22px;
+  }
+  .invite {
+    font-size: 15px;
+    line-height: 23px;
+    text-wrap: pretty;
+  }
+  .credits span {
+    display: block;
+  }
+  .credits span :global(a) {
+    color: var(--ink);
   }
   .acts {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-5);
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-6);
   }
-  /* The words of the quiet buttons line up with the text above, not their boxes. */
-  .acts.is-quiet {
-    gap: 0;
-    margin: var(--space-2) 0 0 calc(-1 * var(--space-3));
-  }
-  .below {
-    padding: var(--space-8) var(--s-gutter) 0;
-  }
-  .below.is-series {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 280px;
-    gap: var(--space-12);
-  }
-  .episodes {
-    min-width: 0;
-  }
-  dl {
+  .main {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-5) var(--space-12);
-    margin: 0;
+    gap: var(--space-2);
   }
-  dl div {
-    max-width: 420px;
+  .main :global(.u-btn) {
+    height: 40px;
+    padding: 0 var(--space-4);
   }
-  .is-series dl {
-    flex-direction: column;
-    flex-wrap: nowrap;
-  }
-  dt {
+  .place {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-1);
     font-size: 13px;
     line-height: 18px;
     color: var(--ink-muted);
   }
-  dd {
-    margin: var(--space-1) 0 0;
+  .bar {
+    flex: none;
+    width: 160px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--bg-300);
+    overflow: hidden;
   }
-  .ghost {
+  .bar i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transform-origin: left;
+  }
+  .below {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+    padding-top: var(--space-12);
+  }
+  .episodes {
+    min-width: 0;
     padding: 0 var(--s-gutter);
   }
   .ghost-head {
@@ -276,14 +335,14 @@
     flex-direction: column;
     justify-content: flex-end;
     gap: var(--space-4);
-    height: clamp(400px, 62vh, 620px);
-    margin-bottom: var(--space-12);
-    padding: var(--space-8);
-    border-radius: var(--radius-lg);
-    background: var(--bg-100);
+    height: var(--hero-h);
+    padding: 0 var(--s-gutter);
   }
   .ghost-head > :global(*) {
     max-width: 520px;
+  }
+  .ghost-list {
+    padding: var(--space-12) var(--s-gutter) 0;
   }
   .ghost-row {
     display: grid;
@@ -292,20 +351,43 @@
     padding: var(--space-4) 0;
     border-top: 1px solid var(--line);
   }
+  .ghost-row > :global(:first-child) {
+    aspect-ratio: 16 / 9;
+  }
   .ghost-row > div {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
   }
-  @media (max-width: 1080px) {
-    .below.is-series {
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-8);
-    }
-  }
   @media (max-width: 720px) {
+    .acts,
+    .main {
+      width: 100%;
+    }
+    .main > :global(*) {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .main > :global(:first-child) {
+      flex-basis: 100%;
+    }
+    .main :global(.u-btn) {
+      width: 100%;
+      height: 44px;
+    }
+    .place {
+      order: -1;
+      margin: 0 0 var(--space-1);
+    }
+    .place .bar {
+      flex: 1;
+    }
     .below {
-      padding-top: var(--space-6);
+      gap: var(--space-8);
+      padding-top: var(--space-8);
+    }
+    .ghost-head {
+      height: 118vw;
     }
     .ghost-row {
       grid-template-columns: 136px minmax(0, 1fr);

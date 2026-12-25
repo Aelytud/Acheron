@@ -57,11 +57,17 @@ const TYPES: &[(&str, &str)] = &[
     ),
     (
         "TitlePage",
-        "...TitleSummary, runtime: string?, cast: string[], directors: string[], \
-         country: string?, trailer: string?, episodes: Episode[], inWatchlist: bool, \
-         progress: Progress[], next: NextUp?, libraryVideoIds: string[], opinion: bool?, \
+        "...TitleDetail, inWatchlist: bool, progress: Progress[], next: NextUp?, \
+         libraryVideoIds: string[], files: TitleVideo[], opinion: bool?, \
          editable: bool",
     ),
+    (
+        "TitleVideo",
+        "id: uuid, videoId: string, name: string, folder: string, sizeBytes: int, \
+         durationSecs: number?, resolution: string?, videoCodec: string?, \
+         audioLanguages: string[], modifiedAt: time, addedAt: time, scenes: Scene[]",
+    ),
+    ("Scene", "atSecs: number, title: string?, picture: string"),
     ("Opinion", "liked: bool?"),
     ("ImageSlot", "poster | background"),
     ("PictureState", "original | automatic | chosen"),
@@ -74,7 +80,7 @@ const TYPES: &[(&str, &str)] = &[
     (
         "TitleDetail",
         "...TitleSummary, runtime: string?, cast: string[], directors: string[], \
-         country: string?, trailer: string?, episodes: Episode[]",
+         writers: string[], country: string?, awards: string?, releasedAt: time?, trailer: string?, episodes: Episode[]",
     ),
     ("TitleFile", "id: uuid, name: string, durationSecs: number?"),
     (

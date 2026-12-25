@@ -13,6 +13,8 @@ const config = {
       'img-src': ['https:'],
       // hls.js feeds the video through a MediaSource (blob:) and parses segments in a worker.
       'media-src': ['self', 'blob:'],
+      // Trailers, loaded when somebody opens one.
+      'frame-src': ['https://www.youtube-nocookie.com'],
       'worker-src': ['self', 'blob:']
     })
   }

@@ -3,7 +3,7 @@
 </script>
 
 <div aria-busy="true" aria-label="Loading">
-  <div class="hero"><Skeleton width={280} height={64} /><Skeleton width={220} /><Skeleton lines={3} /></div>
+  <div class="hero"><Skeleton width={280} height={64} /><Skeleton width={220} /><Skeleton lines={2} /><Skeleton width={160} height={32} /></div>
   {#each [true, false, false] as wide, i (i)}
     <div class="head"><Skeleton width={180} height={20} /></div>
     <div class={['row', { 'is-wide': wide }]}>
@@ -19,16 +19,17 @@
     justify-content: flex-end;
     gap: var(--space-4);
     height: var(--banner-h);
-    margin: 0 var(--s-gutter);
-    padding: var(--space-8);
-    border-radius: var(--radius-lg);
-    background: var(--bg-100);
+    padding: 0 var(--s-gutter);
   }
   .hero > :global(*) {
     max-width: 520px;
   }
   .head {
-    padding: var(--space-8) var(--s-gutter) var(--space-2);
+    display: flex;
+    align-items: center;
+    height: 24px;
+    margin: var(--space-8) 0 var(--space-3);
+    padding: 0 var(--s-gutter);
   }
   .row {
     display: grid;

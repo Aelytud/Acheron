@@ -7,7 +7,8 @@
 )]
 
 use acheron_core::media::{
-    ImageSlot, LOCAL_PREFIX, LibraryFile, MediaKind, TitleEdit, TitleImage, TitleSummary,
+    FileScenes, Focus, ImageSlot, LOCAL_PREFIX, LibraryFile, MediaKind, Scene, TitleEdit,
+    TitleImage, TitleSummary,
 };
 use acheron_core::ports::Store;
 use acheron_core::user::{ApiToken, Opinion, Preferences, Progress};
@@ -88,6 +89,7 @@ contract!(
     library_title_files,
     library_hides_missing_files,
     title_extras,
+    scenes,
     opinions,
     tokens,
     token_scopes_round_trip,
@@ -541,6 +543,8 @@ async fn title_extras(store: &dyn Store) {
         content_type: "image/jpeg".into(),
         bytes: bytes.to_vec(),
         automatic,
+        focus: automatic.then_some(Focus { x: 40, y: 25 }),
+        revision: 2,
         updated_at: at(0),
     };
     let film = file("Movies", "a.mkv");
@@ -574,6 +578,15 @@ async fn title_extras(store: &dyn Store) {
 
     let extra = store.title_extra(&id).await.unwrap();
     assert_eq!(extra.edit, edit);
+    assert_eq!((extra.images[0].focus, extra.images[0].revision), (None, 2));
+    let background = ImageSlot::Background;
+    store
+        .save_title_image("tt2", background, &image(true, b"scan"))
+        .await
+        .unwrap();
+    let info = store.title_extra("tt2").await.unwrap().images[0].clone();
+    assert_eq!(info.focus, Some(Focus { x: 40, y: 25 }));
+    store.remove_title_image("tt2", background).await.unwrap();
     assert_eq!(extra.images.len(), 1);
     let ids: Vec<_> = store
         .title_extras()
@@ -589,6 +602,40 @@ async fn title_extras(store: &dyn Store) {
         .unwrap();
     store.remove_library_files(&[film.id]).await.unwrap();
     assert_eq!(store.title_extras().await.unwrap(), []);
+}
+
+async fn scenes(store: &dyn Store) {
+    let film = file("Movies", "scenes.mkv");
+    store.upsert_library_file(&film).await.unwrap();
+    let scenes = |count: usize| FileScenes {
+        file_id: film.id,
+        modified_at: at(0),
+        scenes: (0..count)
+            .map(|n| Scene {
+                at_secs: n as f64 * 10.5,
+                title: (n == 1).then(|| "At sea".into()),
+            })
+            .collect(),
+    };
+    let pictures: Vec<Vec<u8>> = (0..3).map(|n| vec![n]).collect();
+    store.save_scenes(&scenes(3), &pictures).await.unwrap();
+    let modified_at = stored(at(0));
+    // A scan writes the file again; the scenes stay.
+    store.upsert_library_file(&film).await.unwrap();
+    assert_eq!(
+        store.files_with_scenes().await.unwrap(),
+        [(film.id, modified_at)]
+    );
+    let found = store.scenes(&[film.id, Uuid::new_v4()]).await.unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].scenes, scenes(3).scenes);
+    assert_eq!(store.scene_picture(film.id, 2).await.unwrap(), [2]);
+
+    store.save_scenes(&scenes(0), &[]).await.unwrap();
+    assert!(is_not_found(&store.scene_picture(film.id, 0).await));
+    assert_eq!(store.scenes(&[film.id]).await.unwrap()[0].scenes, []);
+    store.remove_library_files(&[film.id]).await.unwrap();
+    assert_eq!(store.files_with_scenes().await.unwrap(), []);
 }
 
 async fn opinions(store: &dyn Store) {

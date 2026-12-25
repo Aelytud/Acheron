@@ -83,8 +83,18 @@ More anime comes from an addon such as Kitsu in `metadata.addons` or in the AIOS
 ## Titles of the library
 
 What people add to a library title (name, texts, people, pictures) is stored next to the match and
-laid over the data of the catalog. A scan never changes it. Titles without a poster get one out of
-their video, cut by ffmpeg from a typical picture at the beginning.
+laid over the data of the catalog. A scan never changes it.
+
+Titles without a poster get their pictures out of the video. After a scan the server looks at up to
+three pictures of each chapter, or of eight equal parts if there are no chapters. Black bars that all
+of them share are cut off. A picture counts more if it is sharp, bright enough, rich in contrast and
+shows a face. The best ones become background, poster and scenes. Faces are found with the decision
+trees of [pico](https://github.com/nenadmarkus/pico) (MIT), which are part of the program. The place
+to look at is part of the address of a picture (`focus=60-20`, percent from the left and the top), so
+that a page can cut the picture without cutting off a head.
+
+`title_images.revision` says which version of this search took a picture. Pictures of an older
+version are taken again once, after the first scan. A picture that a person chose is never replaced.
 
 ## Why addresses stay on the server
 
@@ -96,6 +106,14 @@ address of its own session. All video passes through Acheron:
 - The service sees one address, that of the server, no matter who is watching from where.
 - A session belongs to the person who opened it. For everyone else it does not exist.
 - The price is bandwidth: every stream uses the connection of the server in both directions.
+
+## What the browser loads from elsewhere
+
+- Posters, backgrounds and logos of the catalog come from the address in the catalog data, usually
+  `images.metahub.space`. Wide screens take the `large` background of the same host. The logo is
+  read once more with CORS to measure whether it stands out from the page.
+- A trailer opens `www.youtube-nocookie.com` in a frame, only after a click on Trailer. The content
+  security policy allows frames from this address alone.
 
 ## Storage
 

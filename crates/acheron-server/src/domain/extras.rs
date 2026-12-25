@@ -14,8 +14,12 @@ fn address(kind: MediaKind, extra: &TitleExtra, slot: ImageSlot, original: bool)
     if image.automatic && original {
         return None;
     }
+    // The part that must stay visible travels with the address, also into lists that keep it.
+    let focus = image
+        .focus
+        .map_or_default(|focus| format!("&focus={}-{}", focus.x, focus.y));
     Some(format!(
-        "/api/v1/titles/{}/{}/images/{}?v={}",
+        "/api/v1/titles/{}/{}/images/{}?v={}{focus}",
         kind.as_str(),
         encode(&extra.title_id),
         slot.as_str(),
@@ -206,6 +210,8 @@ mod tests {
             images: vec![ImageInfo {
                 slot: ImageSlot::Poster,
                 automatic,
+                focus: None,
+                revision: 1,
                 updated_at: DateTime::from_timestamp(1, 0).unwrap(),
             }],
             ..TitleExtra::default()

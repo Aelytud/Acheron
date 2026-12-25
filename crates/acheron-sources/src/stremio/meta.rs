@@ -58,7 +58,10 @@ pub fn title(body: &Value, kind: MediaKind) -> Result<TitleDetail, Failure> {
         runtime: runtime(&meta["runtime"]),
         cast: people(meta, &["cast"], "Cast"),
         directors: people(meta, &["director", "directors"], "Directors"),
+        writers: people(meta, &["writer", "writers"], "Writers"),
         country: json::text(meta, &["country"]),
+        awards: json::text(meta, &["awards"]).filter(|text| !text.eq_ignore_ascii_case("n/a")),
+        released_at: json::text(meta, &["released"]).and_then(|day| date(&day)),
         trailer: trailer(meta),
         summary,
     })
@@ -310,6 +313,7 @@ mod tests {
         let detail = title(
             &json!({ "meta": {
                 "id": "kitsu:1", "type": "anime", "name": "X", "director": "One", "cast": null,
+                "awards": "N/A", "writer": "Two", "released": "2020-01-02",
                 "imdbRating": 7.5, "runtime": 24, "links": [{ "name": "Voice", "category": "Cast" }],
                 "videos": [
                     { "title": "no id" },
@@ -325,6 +329,8 @@ mod tests {
         assert_eq!(detail.summary.rating, Some(7.5));
         assert_eq!(detail.directors, ["One"]);
         assert_eq!(detail.cast, ["Voice"]);
+        assert_eq!((detail.writers, detail.awards), (vec!["Two".into()], None));
+        assert!(detail.released_at.is_some());
         assert_eq!(detail.runtime.as_deref(), Some("24 min"));
         let names: Vec<_> = detail.episodes.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(names, ["First", "Episode 2"]);

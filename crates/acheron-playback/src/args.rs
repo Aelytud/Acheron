@@ -313,19 +313,23 @@ fn filters(
     chain.push(format!(
         "scale=w='min(iw,{width})':h='min(ih,{height})':force_original_aspect_ratio=decrease:force_divisible_by=2"
     ));
-    match hdr {
-        // Files often lack the other colour tags, and without them zscale refuses to work.
-        Some(transfer) if can_tonemap => chain.push(format!(
-            "zscale=tin={transfer}:pin=bt2020:min=bt2020nc:t=linear:npl=100,format=gbrpf32le,\
-             zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
-        )),
-        // The colours look pale, but at least nobody takes the result for HDR.
-        Some(_) => chain
-            .push("setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709".to_owned()),
-        None => {}
-    }
+    chain.extend(hdr.map(|transfer| to_sdr(transfer, can_tonemap)));
     chain.push("format=yuv420p".to_owned());
     chain.join(",")
+}
+
+/// Filter that turns HDR colours into usual ones.
+pub fn to_sdr(transfer: &str, can_tonemap: bool) -> String {
+    if can_tonemap {
+        // Files often lack the other colour tags, and without them zscale refuses to work.
+        format!(
+            "zscale=tin={transfer}:pin=bt2020:min=bt2020nc:t=linear:npl=100,format=gbrpf32le,\
+             zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
+        )
+    } else {
+        // The colours look pale, but at least nobody takes the result for HDR.
+        "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709".to_owned()
+    }
 }
 
 fn max_rate_kbit(height: u32) -> u32 {

@@ -37,6 +37,7 @@
   async function prepare(): Promise<void> {
     error = null;
     const wanted = page.url.searchParams.get('video');
+    const at = page.url.searchParams.get('at');
     const streamId = page.url.searchParams.get('stream');
     const [title, preferences] = await Promise.allSettled([browseApi.title(kind, id), personalApi.preferences()]);
     prefs = preferences.status === 'fulfilled' ? preferences.value : null;
@@ -55,7 +56,7 @@
       videoId,
       streamId,
       bingeGroup: last?.bingeGroup ?? null,
-      startSecs: null
+      startSecs: at !== null && Number.isFinite(Number(at)) ? Number(at) : null
     };
   }
   onMount(() => void prepare());

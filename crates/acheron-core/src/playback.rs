@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;
 
+use crate::media::{Focus, ImageSlot, Scene};
 use crate::stream::ExternalSubtitle;
 
 /// What the browser can decode, measured with `MediaSource.isTypeSupported`.
@@ -120,4 +121,62 @@ pub struct MediaFacts {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub audio_languages: Vec<String>,
+}
+
+/// The visible part of the pictures of a file.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Canvas {
+    /// Black bars that belong to the file, as shares of width and height.
+    pub left: f64,
+    pub right: f64,
+    pub top: f64,
+    pub bottom: f64,
+    /// Transfer function of an HDR picture, as ffmpeg calls it.
+    pub hdr: Option<String>,
+    pub interlaced: bool,
+    pub duration_secs: Option<f64>,
+}
+
+/// Where a picture is taken.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shot {
+    pub at_secs: f64,
+    /// The keyframe before the time, which is sharper and quicker to reach than the exact picture.
+    pub keyframe: bool,
+    /// Looked for in the picture if it is not known.
+    pub focus: Option<Focus>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameShape {
+    Poster,
+    Background,
+    /// Small and wide, for a row of scenes.
+    Scene,
+}
+
+impl From<ImageSlot> for FrameShape {
+    fn from(slot: ImageSlot) -> Self {
+        match slot {
+            ImageSlot::Poster => Self::Poster,
+            ImageSlot::Background => Self::Background,
+        }
+    }
+}
+
+/// A picture as JPEG.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frame {
+    pub bytes: Vec<u8>,
+    pub focus: Focus,
+}
+
+/// The best pictures of a video.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Look {
+    pub canvas: Canvas,
+    pub background: Shot,
+    pub poster: Shot,
+    /// In the order of the video; empty for a very short one.
+    pub scenes: Vec<(Scene, Shot)>,
 }

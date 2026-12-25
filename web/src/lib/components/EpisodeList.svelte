@@ -19,6 +19,13 @@
   const progress = $derived(new Map(title.progress.map((p) => [p.videoId, p])));
   const local = $derived(new Set(title.libraryVideoIds));
 
+  /** A long season is cut after the episode that comes next. */
+  const SHORT = 8;
+  let whole = $state(false);
+  const next = $derived(episodes.findIndex((e) => e.videoId === title.next?.videoId));
+  const limit = $derived(Math.max(SHORT, next + 3));
+  const shown = $derived(whole || episodes.length <= limit + 2 ? episodes : episodes.slice(0, limit));
+
   const out = $derived(episodes.filter((e) => !e.releasedAt || new Date(e.releasedAt).getTime() <= Date.now()));
   const allWatched = $derived(out.length > 0 && out.every((e) => progress.get(e.videoId)?.watched));
   const seasonName = (n: number): string => (n === 0 ? 'Specials' : `Season ${n}`);
@@ -41,10 +48,11 @@
     {/if}
   </header>
   <ol>
-    {#each episodes as episode (episode.videoId)}
+    {#each shown as episode (episode.videoId)}
       <EpisodeRow
         titleId={title.id}
         {episode}
+        isNext={episode.videoId === title.next?.videoId}
         progress={progress.get(episode.videoId) ?? null}
         inLibrary={local.has(episode.videoId)}
         busy={saving.has(episode.videoId)}
@@ -53,6 +61,9 @@
       />
     {/each}
   </ol>
+  {#if shown.length < episodes.length}
+    <div class="rest"><Button onclick={() => (whole = true)}>Show all {episodes.length} episodes</Button></div>
+  {/if}
 </section>
 
 <style>
@@ -72,6 +83,10 @@
   }
   .only {
     color: var(--ink-muted);
+  }
+  .rest {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--line);
   }
   ol {
     margin: 0;

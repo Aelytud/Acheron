@@ -8,10 +8,12 @@ use std::time::{Duration, SystemTime};
 
 use acheron_core::config::{LibraryConfig, LibraryFolder};
 use acheron_core::media::{
-    CatalogInfo, CatalogPage, CatalogQuery, Episode, ImageSlot, LibraryFile, MediaKind, ScanStatus,
-    TitleDetail, TitleSummary,
+    CatalogInfo, CatalogPage, CatalogQuery, Episode, Focus, LibraryFile, MediaKind, ScanStatus,
+    Scene, TitleDetail, TitleSummary,
 };
-use acheron_core::playback::{MediaFacts, PlaybackInput, PlaybackRequest, SessionInfo};
+use acheron_core::playback::{
+    Canvas, Frame, FrameShape, Look, MediaFacts, PlaybackInput, PlaybackRequest, SessionInfo, Shot,
+};
 use acheron_core::ports::{Library as _, MediaBody, Metadata, Player, Store};
 use acheron_core::{CoreError, CoreResult};
 use acheron_db::MemoryStore;
@@ -68,6 +70,9 @@ pub fn title(kind: MediaKind, id: &str, name: &str, year: &str, seasons: &[u32])
         runtime: None,
         cast: Vec::new(),
         directors: Vec::new(),
+        writers: Vec::new(),
+        awards: None,
+        released_at: None,
         country: None,
         trailer: None,
         episodes: episodes.collect(),
@@ -157,14 +162,43 @@ impl Player for FakePlayer {
             audio_languages: vec!["de".into()],
         })
     }
-    async fn frame(&self, input: &PlaybackInput, at: f64, slot: ImageSlot) -> CoreResult<Vec<u8>> {
+    async fn canvas(&self, _: &PlaybackInput) -> CoreResult<Canvas> {
+        Ok(Canvas::default())
+    }
+    async fn look(&self, input: &PlaybackInput) -> CoreResult<Look> {
         let PlaybackInput::File(path) = input else {
             return Err(CoreError::Invalid("no file".into()));
         };
         if path.to_string_lossy().contains("broken") {
             return Err(CoreError::Upstream("no picture".into()));
         }
-        Ok(format!("{at} {}", slot.as_str()).into_bytes())
+        let shot = |at_secs| Shot {
+            at_secs,
+            keyframe: true,
+            focus: Some(Focus { x: 60, y: 20 }),
+        };
+        let scene = |at_secs| {
+            let title = None;
+            (Scene { at_secs, title }, shot(at_secs))
+        };
+        Ok(Look {
+            canvas: Canvas::default(),
+            background: shot(8.0),
+            poster: shot(9.0),
+            scenes: vec![scene(8.0), scene(20.0)],
+        })
+    }
+    async fn frame(
+        &self,
+        _: &PlaybackInput,
+        _: &Canvas,
+        shot: Shot,
+        shape: FrameShape,
+    ) -> CoreResult<Frame> {
+        Ok(Frame {
+            bytes: format!("{} {shape:?}", shot.at_secs).into_bytes(),
+            focus: shot.focus.unwrap(),
+        })
     }
     async fn open(&self, _: PlaybackRequest) -> CoreResult<SessionInfo> {
         unimplemented!()

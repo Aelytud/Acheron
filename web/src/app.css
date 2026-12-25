@@ -13,7 +13,8 @@
   --poster: clamp(124px, 11.6vw, 184px);
   --still: clamp(232px, 21vw, 328px);
   /* Low enough that the first row shows without scrolling. */
-  --banner-h: clamp(320px, 44vh, 440px);
+  --banner-h: clamp(360px, 54vh, 600px);
+  --hero-h: clamp(400px, 62vh, 700px);
 }
 @media (max-width: 720px) {
   /* The kit sets the gutter on every themed element, so do the same. */

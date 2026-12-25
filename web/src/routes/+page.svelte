@@ -58,7 +58,7 @@
 {#if home.loading}
   <div class="page"><HomeSkeleton /></div>
 {:else if !home.data}
-  <div class="page">
+  <div class="page is-alone">
     <ErrorState title="Could not load the start page" description={home.error ?? undefined} onretry={() => void loadHome()} />
   </div>
 {:else}
@@ -80,9 +80,9 @@
       {/if}
     {:else}
       {#if !heroes.length}
-        <EmptyState title="Nothing to show yet" description="No catalog answered and the library is empty. Whoever runs this server can check the metadata addons and the library.">
+        <div class="is-alone"><EmptyState title="Nothing to show yet" description="No catalog answered and the library is empty. Whoever runs this server can check the metadata addons and the library.">
           {#snippet action()}<Button icon="refresh" loading={home.busy} onclick={() => void loadHome()}>Look again</Button>{/snippet}
-        </EmptyState>
+        </EmptyState></div>
       {/if}
     {/each}
   </div>
@@ -93,10 +93,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
-    padding-top: var(--space-4);
+  }
+  .is-alone {
+    padding: var(--space-8) var(--s-gutter) 0;
   }
   .note {
-    padding: 0 var(--s-gutter);
+    padding: var(--space-4) var(--s-gutter) 0;
   }
   .sr {
     position: absolute;

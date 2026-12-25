@@ -1,5 +1,6 @@
 <script lang="ts">
   import { yearText } from '$lib/format.js';
+  import { readableLogo, type Logo } from '$lib/logo.js';
   import type { TitleSummary } from '$lib/types/media.js';
 
   interface Props {
@@ -10,44 +11,83 @@
   }
   let { title, facts = [], level = 1 }: Props = $props();
 
-  let brokenLogo = $state<string | null>(null);
   const line = $derived(
-    [
-      yearText(title.year),
-      ...facts,
-      title.genres.slice(0, 3).join(', '),
-      title.rating ? `Rated ${title.rating.toFixed(1)} of 10` : null
-    ].filter((f): f is string => Boolean(f))
+    [yearText(title.year), ...facts, title.genres.slice(0, 3).join(', '), title.rating ? `Rated ${title.rating.toFixed(1)} of 10` : null].filter(
+      (f): f is string => Boolean(f)
+    )
   );
+
+  let heading = $state<HTMLElement | null>(null);
+  /** `undefined` while the logo is looked at. */
+  let logo = $state.raw<Logo | null | undefined>(undefined);
+
+  $effect(() => {
+    const node = heading;
+    const url = title.logo;
+    if (!node) return;
+    let current = true;
+    const look = async (): Promise<void> => {
+      if (!url) {
+        logo = null;
+        return;
+      }
+      const style = getComputedStyle(node);
+      const max: [number, number] = matchMedia('(max-width: 720px)').matches ? [260, 76] : [400, 116];
+      const found = await readableLogo(url, style.getPropertyValue('--bg-000'), style.color, max);
+      if (current) logo = found;
+    };
+    logo = undefined;
+    void look();
+    // Another theme has another page colour.
+    const watcher = new MutationObserver(() => void look());
+    watcher.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+    return () => {
+      current = false;
+      watcher.disconnect();
+    };
+  });
 </script>
 
-<svelte:element this={`h${level}`} class="name">
-  {#if title.logo && title.logo !== brokenLogo}
-    <img src={title.logo} alt={title.name} referrerpolicy="no-referrer" draggable="false" onerror={() => (brokenLogo = title.logo)} />
+<svelte:element this={`h${level}`} class={['name', { 'has-logo': title.logo !== null }]} bind:this={heading}>
+  {#if logo}
+    <img src={logo.src} width={logo.width} height={logo.height} alt={title.name} draggable="false" />
   {:else}
-    {title.name}
+    <span class={{ 'is-waiting': logo === undefined && title.logo }}>{title.name}</span>
   {/if}
 </svelte:element>
-<ul class="facts">{#each line as fact (fact)}<li>{fact}</li>{/each}</ul>
+{#if line.length > 0}<ul class="facts">{#each line as fact (fact)}<li>{fact}</li>{/each}</ul>{/if}
 
 <style>
   .name {
     display: flex;
     align-items: flex-end;
     margin: 0;
-    min-height: 88px;
-    font-size: clamp(28px, 3.4vw, 44px);
-    line-height: 1.12;
+    font-size: clamp(30px, 3.2vw, 48px);
+    line-height: 1.1;
     font-weight: 600;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
     text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  /* Room for the largest logo, so that nothing moves when it arrives. */
+  .has-logo {
+    min-height: 116px;
+  }
+  span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+    padding-bottom: 0.08em;
+  }
+  .is-waiting {
+    opacity: 0;
   }
   img {
     display: block;
-    max-width: min(380px, 78%);
-    max-height: 136px;
-    object-fit: contain;
-    object-position: left bottom;
+    max-width: 100%;
+    height: auto;
   }
   .facts {
     display: flex;
@@ -59,11 +99,8 @@
     font-weight: 500;
   }
   @media (max-width: 720px) {
-    .name {
-      min-height: 56px;
-    }
-    img {
-      max-height: 88px;
+    .has-logo {
+      min-height: 76px;
     }
   }
 </style>

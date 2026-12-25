@@ -1,11 +1,12 @@
 //! Titles, videos and streams made of library files.
 
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 use acheron_core::media::{Episode, LibraryFile, MediaKind, TitleDetail, TitleSummary};
 use acheron_core::stream::{StreamInfo, StreamOrigin};
+use uuid::Uuid;
 
 /// Prefix of the stream id of a library file.
 const STREAM_PREFIX: &str = "library:";
@@ -44,6 +45,30 @@ pub fn recent_titles(files: &[LibraryFile]) -> Vec<TitleSummary> {
             (None, file.effective_title_id())
         }
     })
+}
+
+/// Titles besides the one the `own` files belong to; those next to it on the disk come first.
+pub fn neighbours(files: &[LibraryFile], own: &[LibraryFile]) -> Vec<TitleSummary> {
+    let ids: HashSet<Uuid> = own.iter().map(|f| f.id).collect();
+    let titles: HashSet<String> = own.iter().map(LibraryFile::effective_title_id).collect();
+    let others: Vec<_> = files
+        .iter()
+        .filter(|f| !ids.contains(&f.id) && !titles.contains(&f.effective_title_id()))
+        .cloned()
+        .collect();
+    let place = |f: &LibraryFile| {
+        let parent = f.path.rsplit_once('/').map_or("", |(parent, _)| parent);
+        (f.folder.clone(), parent.to_owned())
+    };
+    let near: HashSet<_> = own.iter().map(place).collect();
+    let near: HashSet<String> = others
+        .iter()
+        .filter(|f| near.contains(&place(f)))
+        .map(LibraryFile::effective_title_id)
+        .collect();
+    let mut titles = recent_titles(&others);
+    titles.sort_by_key(|t| !near.contains(&t.id));
+    titles
 }
 
 fn newest_by<'a, K: Eq + Hash>(
@@ -108,7 +133,10 @@ pub fn detail(files: &[LibraryFile]) -> Option<TitleDetail> {
         runtime: None,
         cast: Vec::new(),
         directors: Vec::new(),
+        writers: Vec::new(),
         country: None,
+        awards: None,
+        released_at: None,
         trailer: None,
         episodes,
     })
@@ -188,7 +216,6 @@ fn codec_name(codec: &str) -> String {
 #[cfg(test)]
 mod tests {
     use chrono::DateTime;
-    use uuid::Uuid;
 
     use super::*;
 
@@ -226,6 +253,24 @@ mod tests {
         ];
         let ids: Vec<_> = recent_titles(&files).into_iter().map(|t| t.id).collect();
         assert_eq!(ids, ["a", "b"]);
+    }
+
+    #[test]
+    fn neighbours_on_the_disk_come_first() {
+        let at = |path: &str, added| LibraryFile {
+            path: path.into(),
+            kind: MediaKind::Movie,
+            ..file(None, 1, 1, added)
+        };
+        let own = at("2024/a.mp4", 1);
+        let near = at("2024/b.mp4", 2);
+        let far = at("2023/c.mp4", 9);
+        let files = [own.clone(), near.clone(), far.clone()];
+        let ids: Vec<_> = neighbours(&files, &[own])
+            .into_iter()
+            .map(|t| t.id)
+            .collect();
+        assert_eq!(ids, [near.effective_title_id(), far.effective_title_id()]);
     }
 
     #[test]

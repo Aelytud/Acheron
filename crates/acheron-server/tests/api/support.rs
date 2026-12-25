@@ -5,17 +5,18 @@ use std::sync::{Arc, Mutex};
 
 use acheron_core::access::{CATALOG, DEFAULT_ACCESS};
 use acheron_core::media::{
-    CatalogInfo, CatalogPage, CatalogQuery, Episode, FileMatch, ImageSlot, LibraryFile, MediaKind,
+    CatalogInfo, CatalogPage, CatalogQuery, Episode, FileMatch, Focus, LibraryFile, MediaKind,
     ScanStatus, TitleDetail, TitleSummary,
 };
 use acheron_core::playback::{
-    MediaFacts, PlaybackInput, PlaybackMode, PlaybackRequest, SessionInfo,
+    Canvas, Frame, FrameShape, Look, MediaFacts, PlaybackInput, PlaybackMode, PlaybackRequest,
+    SessionInfo, Shot,
 };
 use acheron_core::ports::{Library, MediaBody, Metadata, Player, Store, StreamSource};
 use acheron_core::stream::{ResolvedStream, StreamInfo, StreamList, StreamLocation, StreamOrigin};
 use acheron_core::{Config, CoreError, CoreResult};
 use acheron_db::MemoryStore;
-use acheron_server::{AppState, Pool, Sessions, SourceCheck, StoreTokenVerifier, router};
+use acheron_server::{AppState, Canvases, Pool, Sessions, SourceCheck, StoreTokenVerifier, router};
 use async_trait::async_trait;
 use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
@@ -62,6 +63,9 @@ pub fn detail(summary: TitleSummary, episodes: Vec<Episode>) -> TitleDetail {
         runtime: None,
         cast: Vec::new(),
         directors: Vec::new(),
+        writers: Vec::new(),
+        awards: None,
+        released_at: None,
         country: None,
         trailer: None,
         episodes,
@@ -379,10 +383,27 @@ impl Player for FakePlayer {
         Ok(info)
     }
 
-    async fn frame(&self, input: &PlaybackInput, at: f64, slot: ImageSlot) -> CoreResult<Vec<u8>> {
-        let mut picture = vec![0xFF, 0xD8, 0xFF];
-        picture.extend(format!("{} {at} {}", source_name(input), slot.as_str()).bytes());
-        Ok(picture)
+    async fn canvas(&self, _: &PlaybackInput) -> CoreResult<Canvas> {
+        Ok(Canvas::default())
+    }
+
+    async fn look(&self, _: &PlaybackInput) -> CoreResult<Look> {
+        unimplemented!()
+    }
+
+    async fn frame(
+        &self,
+        input: &PlaybackInput,
+        _: &Canvas,
+        shot: Shot,
+        shape: FrameShape,
+    ) -> CoreResult<Frame> {
+        let mut bytes = vec![0xFF, 0xD8, 0xFF];
+        bytes.extend(format!("{} {} {shape:?}", source_name(input), shot.at_secs).bytes());
+        Ok(Frame {
+            bytes,
+            focus: Focus { x: 60, y: 20 },
+        })
     }
 
     async fn info(&self, owner: &str, id: Uuid) -> CoreResult<SessionInfo> {
@@ -608,6 +629,7 @@ impl TestApp {
             sessions: Sessions::default(),
             source_check: SourceCheck::default(),
             pool: pool.clone(),
+            canvases: Canvases::default(),
         };
         let router = server.app(auth.install(router(state)));
         let document = request(As::Anonymous, Method::GET, "/openapi.json", None);

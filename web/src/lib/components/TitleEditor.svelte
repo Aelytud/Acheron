@@ -133,7 +133,7 @@
       </form>
     {:else}
       {#key tab}
-        <PicturePicker {kind} {id} slot={tab} files={title.files} state={title[tab]} current={shown[tab]} name={shown.name} onchanged={pictureChanged} />
+        <PicturePicker {kind} {id} slot={tab} files={title.files} scenes={shown.files.flatMap((f) => f.scenes.map((s) => ({ ...s, fileId: f.id })))} state={title[tab]} current={shown[tab]} name={shown.name} onchanged={pictureChanged} />
       {/key}
     {/if}
   </div>
@@ -153,6 +153,10 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+  }
+  /* As tall as the largest tab, so that the dialog stays where it is. */
+  .body {
+    min-height: min(588px, 64vh);
   }
   .two,
   .three {

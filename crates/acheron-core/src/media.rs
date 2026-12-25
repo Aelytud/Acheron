@@ -99,12 +99,26 @@ impl ImageSlot {
     }
 }
 
+/// Raised when the search for pictures in videos gets better.
+pub const PICTURE_REVISION: i16 = 2;
+
+/// The point of a picture that stays visible when it is cut to another shape, in percent from the
+/// left and from the top.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Focus {
+    pub x: u8,
+    pub y: u8,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TitleImage {
     pub content_type: String,
     pub bytes: Vec<u8>,
     /// Taken by a scan, not chosen by a person.
     pub automatic: bool,
+    pub focus: Option<Focus>,
+    /// Of the way automatic pictures are taken; those of an older one are taken again.
+    pub revision: i16,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -113,7 +127,28 @@ pub struct TitleImage {
 pub struct ImageInfo {
     pub slot: ImageSlot,
     pub automatic: bool,
+    pub focus: Option<Focus>,
+    pub revision: i16,
     pub updated_at: DateTime<Utc>,
+}
+
+/// A place in a video with its picture.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    pub at_secs: f64,
+    /// Name of the chapter, if the file has chapters.
+    pub title: Option<String>,
+}
+
+/// The scenes of a file, taken by a scan. A file without any keeps an empty list, so that it is
+/// not looked at again.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileScenes {
+    pub file_id: Uuid,
+    /// Of the file at that time.
+    pub modified_at: DateTime<Utc>,
+    pub scenes: Vec<Scene>,
 }
 
 /// Everything stored about one title besides its files.
@@ -132,7 +167,11 @@ pub struct TitleDetail {
     pub runtime: Option<String>,
     pub cast: Vec<String>,
     pub directors: Vec<String>,
+    pub writers: Vec<String>,
     pub country: Option<String>,
+    pub awards: Option<String>,
+    /// First shown on this day.
+    pub released_at: Option<DateTime<Utc>>,
     /// YouTube id of the trailer.
     pub trailer: Option<String>,
     /// Empty for movies; ordered by season (specials = season 0 last), then episode.

@@ -90,7 +90,7 @@ async fn shelves(state: &AppState, user: &str) -> (Vec<Shelf>, Vec<TitleSummary>
 }
 
 /// What the person did, and the titles of it that the pool does not have.
-async fn signals(
+pub(super) async fn signals(
     state: &AppState,
     user: &str,
     pool: &Catalogue,
@@ -138,7 +138,7 @@ pub async fn hide(
 }
 
 /// Empty instead of an error: the other rows are still worth showing.
-fn or_empty<T>(result: CoreResult<Vec<T>>, row: &str) -> Vec<T> {
+pub(super) fn or_empty<T>(result: CoreResult<Vec<T>>, row: &str) -> Vec<T> {
     result.unwrap_or_else(|err| {
         tracing::warn!(row, error = %err, "row of the home page left out");
         Vec::new()

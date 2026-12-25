@@ -176,6 +176,12 @@ pub fn endpoints() -> Vec<Endpoint> {
         )
         .returns("TitlePage"),
         Endpoint::get(
+            "/titles/{kind}/{id}/related",
+            "Rows to go on with: similar titles, the same people, the library",
+            titles::related,
+        )
+        .returns("{rows: HomeRow[]}"),
+        Endpoint::get(
             "/titles/{kind}/{id}/streams",
             "Sources of a video, files of the library first",
             titles::streams,
@@ -273,6 +279,13 @@ pub fn endpoints() -> Vec<Endpoint> {
         )
         .needs(LIBRARY_MANAGE)
         .query("at: number, slot: ImageSlot")
+        .returns("image/jpeg"),
+        Endpoint::get(
+            "/library/files/{id}/scenes/{place}",
+            "Picture of a scene of a library file",
+            extras::scene,
+        )
+        .needs(LIBRARY_READ)
         .returns("image/jpeg"),
         Endpoint::get(
             "/library/titles/{kind}/{id}",

@@ -21,5 +21,5 @@ pub use recommend::Pool;
 pub use routes::router;
 pub use sessions::Sessions;
 pub use source_check::SourceCheck;
-pub use state::AppState;
+pub use state::{AppState, Canvases};
 pub use tokens::StoreTokenVerifier;

@@ -16,7 +16,7 @@
 <a href={titleHref(title.kind, title.id)}>
   <Artwork src={title.poster} title={title.name} {eager} />
   <span class="name">{title.name}</span>
-  <span class="year">{[showKind ? (title.kind === 'series' ? 'Series' : 'Movie') : null, yearText(title.year)].filter(Boolean).join(' · ')}</span>
+  <span class="year">{[showKind ? (title.kind === 'series' ? 'Series' : title.id.startsWith('local:') ? 'Video' : 'Movie') : null, yearText(title.year)].filter(Boolean).join(' · ')}</span>
 </a>
 
 <style>

@@ -14,7 +14,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use acheron_core::CoreError;
-use acheron_core::media::{FileMatch, ImageSlot, LibraryFile, MediaKind};
+use acheron_core::media::{FileMatch, Focus, ImageSlot, LibraryFile, MediaKind, TitleImage};
 use acheron_core::playback::PlaybackInput;
 use acheron_core::ports::{Library as _, Store as _};
 use tokio::sync::oneshot;
@@ -798,9 +798,36 @@ async fn titles_without_a_poster_get_pictures_of_their_video() {
     wait_for(async || f.store.title_extra(&id).await.unwrap().images.len() == 2).await;
     let poster = f.store.title_image(&id, ImageSlot::Poster).await.unwrap();
     assert!(poster.automatic);
-    assert_eq!(poster.bytes, b"8.4 poster");
+    assert_eq!(poster.bytes, b"9 Poster");
+    assert_eq!(poster.focus, Some(Focus { x: 60, y: 20 }));
+    let file = f.file("Our Holiday.mkv").await.id;
+    wait_for(async || !f.store.scenes(&[file]).await.unwrap().is_empty()).await;
+    let scenes = f.store.scenes(&[file]).await.unwrap().remove(0).scenes;
+    assert_eq!(scenes.len(), 2);
+    assert_eq!(f.store.scene_picture(file, 1).await.unwrap(), b"20 Scene");
     let broken = f.file("broken.mkv").await.effective_title_id();
     assert_eq!(f.store.title_extra(&broken).await.unwrap().images, []);
+
+    // The picture of an older version is taken again, one that a person chose is not.
+    let old = |automatic| TitleImage {
+        automatic,
+        revision: 1,
+        bytes: b"old".to_vec(),
+        ..poster.clone()
+    };
+    let background = ImageSlot::Background;
+    f.store.remove_title_image(&id, background).await.unwrap();
+    for (slot, automatic) in [(ImageSlot::Poster, false), (background, true)] {
+        f.store
+            .save_title_image(&id, slot, &old(automatic))
+            .await
+            .unwrap();
+    }
+    f.scan().await;
+    wait_for(async || f.store.title_image(&id, background).await.unwrap().bytes == b"8 Background")
+        .await;
+    let kept = f.store.title_image(&id, ImageSlot::Poster).await.unwrap();
+    assert_eq!(kept.bytes, b"old");
     drop(stop);
     task.await.unwrap();
 }

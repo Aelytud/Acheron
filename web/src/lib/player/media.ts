@@ -112,7 +112,10 @@ export async function attach(
 ): Promise<Attachment> {
   if (session.mode === 'direct') return native(video, session, start, fail);
   if ('MediaSource' in window) {
-    const { default: HlsPlayer } = await import('hls.js');
+    // Fails offline, and in a tab that is older than the running version.
+    const { default: HlsPlayer } = await import('hls.js').catch(() => {
+      throw new Error('A part of the player did not load. Reload the page and try again.');
+    });
     if (HlsPlayer.isSupported()) return viaHls(HlsPlayer, video, session, start, fail);
   }
   if (video.canPlayType(NATIVE_HLS)) return native(video, session, start, fail);

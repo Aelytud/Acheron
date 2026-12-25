@@ -18,6 +18,7 @@ fn endpoints() -> Vec<(Method, String, Option<Value>, Option<&'static str>)> {
         get("/search?q=the"),
         get("/titles/movie/tt1"),
         get("/titles/movie/tt1/streams?videoId=tt1"),
+        get("/titles/movie/tt1/related"),
         (
             Method::PUT,
             "/titles/movie/tt1/watched".into(),
@@ -96,6 +97,12 @@ fn endpoints() -> Vec<(Method, String, Option<Value>, Option<&'static str>)> {
         (Method::DELETE, "/history/tt1".into(), None, None),
         get("/preferences"),
         (Method::PUT, "/preferences".into(), Some(json!({})), None),
+        (
+            Method::GET,
+            format!("/library/files/{id}/scenes/0"),
+            None,
+            Some("library.read"),
+        ),
         (
             Method::GET,
             "/library/files".into(),

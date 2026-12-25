@@ -4,7 +4,8 @@
  *
  * Try the other states with `?mock=` once, it is kept until the next one: `slow`, `error`, `empty`,
  * `viewer` (no library, no admin pages), `none` (back to normal). In the source list, "Broken" cannot
- * be played.
+ * be played. "Summer holiday 2019" is an own video with scenes, "Garden in may" one of which only
+ * the file is known.
  */
 import type { Plugin } from 'vite';
 import data from './mock-data.json';
@@ -31,10 +32,18 @@ const TITLES: Record<Kind, ReturnType<typeof summary>[]> = {
   movie: data.movies.map((m) => summary(m, 'movie')),
   series: data.series.map((s) => summary(s, 'series'))
 };
-const LOCAL = {
-  id: 'local:5f0c5f7e-6c5e-4c55-9d1c-0a4f2f1f7a01', kind: 'movie' as Kind, name: 'Summer holiday 2019', poster: null, background: null, logo: null,
-  description: null, year: '2019', rating: null, genres: []
-};
+const OWN = (n: string): string => `local:5f0c5f7e-6c5e-4c55-9d1c-0a4f2f1f7a${n}`;
+const own = (n: string, name: string, picture: string | null, extra: Record<string, unknown> = {}): ReturnType<typeof summary> => ({
+  id: OWN(n), kind: 'movie', name, poster: picture && `${art('poster', picture)}?focus=50-30`, background: picture && `${art('background', picture)}?focus=40-30`,
+  logo: null as unknown as string, description: null as unknown as string, year: null, rating: null, genres: [], ...extra
+} as unknown as ReturnType<typeof summary>);
+const LOCALS = [
+  own('01', 'Summer holiday 2019', 'tt0816692', { year: '2019' }),
+  own('21', 'Garden in may', null),
+  own('22', 'VID_20240712_a_very_long_name_that_no_camera_should_ever_give_to_a_video_of_a_birthday_party_with_friends', 'tt0245429'),
+  own('23', 'First steps', 'tt0109830', { year: '2021', description: 'Across the kitchen, twice.', genres: ['Family'] })
+];
+const LOCAL = LOCALS[0]!;
 
 type RawEpisode = [season: number, episode: number, name: string, date: string | null, overview: string | null];
 const EPISODES = data.episodes as unknown as Record<string, RawEpisode[]>;
@@ -50,7 +59,8 @@ function episodes(id: string) {
 }
 
 function find(kind: string, id: string) {
-  if (id === LOCAL.id) return LOCAL;
+  const mine = LOCALS.find((t) => t.id === id);
+  if (mine) return mine;
   const hit = TITLES[kind as Kind]?.find((t) => t.id === id);
   if (!hit) throw new MockError(404, 'not_found', 'Title not found');
   return hit;
@@ -110,11 +120,12 @@ const file = (n: number, kind: Kind, path: string, name: string, titleId: string
   parsedName: name, parsedYear: null, kind, season: null, episode: null, titleId, titleName: titleId ? name : null, titlePoster: titleId ? art('poster', titleId) : null, matchLocked: false, ...extra
 });
 const LIBRARY: File[] = [
-  file(1, 'movie', 'Summer holiday 2019.mkv', 'Summer holiday 2019', null),
+  file(1, 'movie', 'Summer holiday 2019.mkv', 'Summer holiday 2019', null, { titlePoster: LOCAL.poster }),
   file(2, 'movie', 'Klaus (2019)/Klaus.2019.1080p.NF.WEB-DL.DDP5.1.H.264.mkv', 'Klaus', 'tt4729430'),
   file(3, 'movie', 'Dune (2021)/Dune.2021.2160p.UHD.BluRay.HEVC.HDR.TrueHD.7.1.Atmos.mkv', 'Dune', 'tt1160419', { matchLocked: true }),
   file(4, 'movie', 'Die.Hard.1988.1080p.BluRay.x264.mkv', 'Die Hard', 'tt0095016'),
   ...[1, 2, 3, 4, 5, 6].map((e) => file(4 + e, 'series', `Slow Horses/Season 01/Slow.Horses.S01E0${e}.1080p.ATVP.WEB-DL.mkv`, 'Slow Horses', 'tt5875444', { season: 1, episode: e })),
+  ...['21', '22', '23'].map((n) => ({ ...file(Number(n), 'movie', `Camera/${find('movie', OWN(n)).name}.mp4`, find('movie', OWN(n)).name, null), folder: 'Videos', sizeBytes: 2.4e8, durationSecs: 74, resolution: '1080p', audioLanguages: [], titlePoster: find('movie', OWN(n)).poster })),
   file(11, 'series', 'unsorted/tos.s02e01.dvdrip.avi', 'tos', null, { season: 2, episode: 1, resolution: '480p', videoCodec: 'mpeg4' })
 ];
 let scan = { running: false, startedAt: iso(50 * MIN), finishedAt: iso(48 * MIN), filesSeen: LIBRARY.length, filesTotal: LIBRARY.length as number | null, added: 2, removed: 0, unmatched: 2, errors: [] as string[] };
@@ -155,7 +166,7 @@ r.get('/api/v1/auth/me', () =>
   mood === 'viewer' ? devUser({ roles: [], groups: ['family'], permissions: ['media.watch'] }) : devUser()
 );
 authRoutes(r);
-r.get('/api/v1/instance', () => ({ name: 'Acheron', version: '0.1.0', sourcesConfigured: true, libraryConfigured: mood !== 'empty' }));
+r.get('/api/v1/instance', () => ({ name: 'Acheron', version: '0.2.4', sourcesConfigured: true, libraryConfigured: mood !== 'empty' }));
 r.get('/api/v1/status', () => ({
   aiostreams: { configured: true, ok: true, version: '2.38.1', error: null },
   library: scan,
@@ -181,7 +192,7 @@ r.put('/api/v1/titles/:kind/:id/opinion', ({ params, body }) => {
 r.get('/api/v1/home', () => {
   if (mood === 'empty') return { heroes: [], rows: [] };
   const row = (id: string, title: string, items: unknown[], catalogId: string | null = null) => ({ id, title, note: null, style: 'poster', catalogId, items, progress: [] });
-  const local = [LOCAL, find('movie', 'tt4729430'), find('movie', 'tt1160419'), find('movie', 'tt0095016'), find('series', 'tt5875444')];
+  const local = [...LOCALS, find('movie', 'tt4729430'), find('movie', 'tt1160419'), find('movie', 'tt0095016'), find('series', 'tt5875444')];
   return {
     heroes: [byName('movie', 'Dune: Part Two'), ...[0, 1, 2].flatMap((i) => [TITLES.series[i]!, TITLES.movie[i]!])].slice(0, 6),
     rows: [
@@ -217,20 +228,73 @@ r.get('/api/v1/search', async ({ query }) => {
   const q = (query.get('q') ?? '').toLowerCase();
   return { items: [...TITLES.movie, ...TITLES.series].filter((t) => t.name.toLowerCase().includes(q)) };
 });
+/** Pictures of other films stand for places of the video. */
+const scenes = (id: string) => {
+  if (id === OWN('21')) return [];
+  const chapters = id === 'tt4729430' ? ['The academy', 'Smeerensburg', 'A letter', 'The toy maker', 'Winter', 'The last night'] : null;
+  return ['tt0172495', 'tt0816692', 'tt0903747', 'tt1375666', 'tt15398776', 'tt1160419'].map((x, i) => ({ atSecs: 12.5 + i * 47, title: chapters?.[i] ?? null, picture: art('background', x) }));
+};
+const edits = new Map<string, Record<string, unknown>>();
+const chosen = new Map<string, string>();
+r.get('/api/v1/titles/:kind/:id/related', async ({ params }) => {
+  await wait(500);
+  const kind = params.kind as Kind;
+  const t = find(kind, params.id!);
+  const row = (id: string, title: string, items: unknown[]) => ({ id, title, note: null, style: 'poster', catalogId: null, items, progress: [] });
+  const others = [...TITLES[kind], ...TITLES[kind === 'movie' ? 'series' : 'movie']].filter((x) => x.id !== t.id);
+  const alike = others.filter((x) => x.genres.some((g) => t.genres.includes(g)));
+  if (LOCALS.some((x) => x.id === t.id)) return { rows: [row('library', 'More from the library', [...LOCALS.filter((x) => x.id !== t.id), ...TITLES.movie.slice(8, 12)]), row('picks', 'Picked for you', others.slice(10, 30))] };
+  const family = others.filter((x) => x.name.split(':')[0] === t.name.split(':')[0]);
+  return {
+    rows: [
+      ...(family.length ? [row(`family:${t.id}`, 'From the same franchise', family)] : []),
+      row(`like:${t.id}`, 'More like this', alike.slice(0, 20)),
+      row('director:Denis Villeneuve', 'Directed by Denis Villeneuve', others.slice(20, 25)),
+      row('because:tt1160419', 'Because you liked Dune', others.slice(30, 50))
+    ]
+  };
+});
+r.get('/api/v1/library/titles/:kind/:id', ({ params }) => {
+  const t = find(params.kind!, params.id!);
+  const none = { name: null, year: null, description: null, rating: null, runtime: null, country: null, genres: [], cast: [], directors: [] };
+  return {
+    original: { ...t, runtime: null, cast: [], directors: [], writers: [], country: null, awards: null, releasedAt: null, trailer: null, episodes: [] },
+    edit: { ...none, ...edits.get(t.id) }, poster: chosen.has(`${t.id}/poster`) ? 'chosen' : 'automatic', background: chosen.has(`${t.id}/background`) ? 'chosen' : 'automatic',
+    files: LIBRARY.filter((f) => f.titleId === t.id || t.id === `local:${f.id}`).map((f) => ({ id: f.id, name: String(f.path).split('/').at(-1), durationSecs: f.durationSecs }))
+  };
+});
+r.put('/api/v1/library/titles/:kind/:id', ({ params, body }) => void edits.set(params.id!, body));
+r.post('/api/v1/library/titles/:kind/:id/images/:slot/frame', ({ params, body }) => void chosen.set(`${params.id}/${params.slot}`, framePicture(body.atSecs)));
+r.put('/api/v1/library/titles/:kind/:id/images/:slot', ({ params }) => void chosen.set(`${params.id}/${params.slot}`, framePicture(5)));
+r.delete('/api/v1/library/titles/:kind/:id/images/:slot', ({ params }) => void chosen.delete(`${params.id}/${params.slot}`));
+const FRAMES = ['tt0172495', 'tt0816692', 'tt0903747', 'tt1375666', 'tt15398776', 'tt1160419'];
+const framePicture = (at: number): string => art('background', FRAMES[Math.floor(at / 10) % FRAMES.length]!);
+
 r.get('/api/v1/titles/:kind/:id', ({ params }) => {
   const kind = params.kind as Kind;
   const t = find(kind, params.id!);
   const row = [...data.movies, ...data.series].find((x) => x.id === t.id);
+  const local = LOCALS.includes(t);
+  const edit = Object.fromEntries(Object.entries(edits.get(t.id) ?? {}).filter(([, v]) => (Array.isArray(v) ? v.length : v !== null)));
+  const files = mood === 'viewer' ? [] : LIBRARY.filter((f) => f.titleId === t.id || t.id === `local:${f.id}`);
   return {
     ...t,
+    poster: chosen.get(`${t.id}/poster`) ?? t.poster, background: chosen.get(`${t.id}/background`) ?? t.background,
+    writers: local ? [] : ['Jon Spaihts', 'Frank Herbert'], awards: row?.rating && row.rating > 8 ? 'Won 6 Oscars. 178 wins and 295 nominations in total' : null,
+    releasedAt: local || !t.year ? null : `${t.year.slice(0, 4)}-09-15T00:00:00Z`,
+    files: files.map((f) => ({
+      id: f.id, videoId: kind === 'series' ? `${t.id}:${f.season}:${f.episode}` : t.id, name: String(f.path).split('/').at(-1), folder: f.folder, sizeBytes: f.sizeBytes, durationSecs: f.durationSecs,
+      resolution: f.resolution, videoCodec: f.videoCodec, audioLanguages: f.audioLanguages, modifiedAt: f.modifiedAt, addedAt: f.addedAt, scenes: kind === 'movie' ? scenes(t.id) : []
+    })),
     runtime: row?.runtime ?? null, cast: row?.cast ?? [], directors: row?.directors ?? [], country: row?.country ?? null, trailer: row?.trailer ?? null,
     episodes: kind === 'series' ? episodes(t.id) : [],
     inWatchlist: watchlist.some((w) => w.title.id === t.id),
     opinion: opinions.get(t.id) ?? null,
-    editable: false,
+    editable: mood !== 'viewer' && files.length > 0,
     progress: progress.filter((p) => p.titleId === t.id),
     next: nextUp(kind, t.id),
-    libraryVideoIds: t === LOCAL ? [t.id] : LIBRARY.filter((f) => f.titleId === t.id).map((f) => (kind === 'series' ? `${t.id}:${f.season}:${f.episode}` : t.id))
+    ...edit,
+    libraryVideoIds: local ? [t.id] : LIBRARY.filter((f) => f.titleId === t.id).map((f) => (kind === 'series' ? `${t.id}:${f.season}:${f.episode}` : t.id))
   };
 });
 r.get('/api/v1/titles/:kind/:id/streams', async ({ params, query }) => {
@@ -334,6 +398,12 @@ export function mockApi(): Plugin[] {
           mood = /[?&]mock=(\w+)/.exec(req.url ?? '')?.[1] ?? mood;
           void (async () => {
             if (await serveMedia(req, res)) return;
+            const frame = /^\/api\/v1\/library\/files\/[^/]+\/frame\?.*at=([\d.]+)/.exec(req.url ?? '');
+            if (frame) {
+              await wait(600);
+              res.writeHead(302, { Location: framePicture(Number(frame[1])) }).end();
+              return;
+            }
             const reading = req.method === 'GET' && req.url?.startsWith('/api/v1/') && !req.url.includes('/auth/');
             if (reading && mood === 'slow') await wait(4000);
             if (reading && mood === 'error') {

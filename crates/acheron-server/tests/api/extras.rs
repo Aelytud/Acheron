@@ -1,4 +1,4 @@
-use acheron_core::media::{MediaKind, Traits};
+use acheron_core::media::{FileScenes, MediaKind, Scene, Traits};
 use axum::body::Body;
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
@@ -67,9 +67,10 @@ async fn pictures_come_from_the_video_or_an_upload() {
 
     let page = app.get(ANNA, &format!("/titles/movie/{id}")).await.ok();
     let poster = page["poster"].as_str().unwrap().to_owned();
+    assert!(poster.ends_with("&focus=60-20"), "{poster}");
     let picture = app.get(ANNA, poster.strip_prefix("/api/v1").unwrap()).await;
     assert_eq!(picture.header(header::CONTENT_TYPE), "image/jpeg");
-    assert!(picture.text.contains("30 poster"));
+    assert!(picture.text.contains("30 Poster"));
 
     let late = json!({ "fileId": file.id, "atSecs": 5000 });
     let reply = app.post(ADMIN, &format!("{path}/frame"), late).await;
@@ -97,6 +98,41 @@ async fn pictures_come_from_the_video_or_an_upload() {
     );
     let page = app.get(ANNA, &format!("/titles/movie/{id}")).await.ok();
     assert_eq!(page["poster"], Value::Null);
+}
+
+#[tokio::test]
+async fn an_own_video_has_facts_scenes_and_neighbours() {
+    let app = TestApp::new().await;
+    let file = app.add_file(None, MediaKind::Movie, "holiday.mkv").await;
+    let other = app.add_file(None, MediaKind::Movie, "beach.mkv").await;
+    let scenes = FileScenes {
+        file_id: file.id,
+        modified_at: file.modified_at,
+        scenes: vec![Scene {
+            at_secs: 12.5,
+            title: None,
+        }],
+    };
+    let pictures = [b"scene".to_vec()];
+    app.store.save_scenes(&scenes, &pictures).await.unwrap();
+
+    let page = format!("/titles/movie/{}", file.effective_title_id());
+    let title = app.get(ANNA, &page).await.ok();
+    let video = &title["files"][0];
+    assert_eq!(video["name"], "holiday.mkv");
+    assert_eq!(video["videoId"], file.effective_title_id());
+    assert_eq!(video["scenes"][0]["atSecs"], 12.5);
+    let picture = video["scenes"][0]["picture"].as_str().unwrap();
+    let path = picture.strip_prefix("/api/v1").unwrap();
+    assert_eq!(app.get(ANNA, path).await.text, "scene");
+    let watcher = As::User("w", crate::support::WATCH);
+    assert_eq!(app.get(watcher, path).await.status, StatusCode::FORBIDDEN);
+
+    let related = app.get(ANNA, &format!("{page}/related")).await.ok();
+    assert_eq!(related["rows"][0]["id"], "library");
+    let ids = &related["rows"][0]["items"];
+    assert_eq!(ids[0]["id"], other.effective_title_id());
+    assert_eq!(ids.as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]

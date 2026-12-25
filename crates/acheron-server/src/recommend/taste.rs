@@ -27,6 +27,8 @@ pub struct Signal {
     pub weight: f32,
     /// Seen or started, not only put on the list.
     pub watched: bool,
+    /// Said with "Like".
+    pub liked: bool,
     pub at: DateTime<Utc>,
 }
 
@@ -67,6 +69,7 @@ pub fn signals(
                 name: last.name.clone(),
                 weight: narrow(weight * recency(days)),
                 watched: true,
+                liked: false,
                 at: last.updated_at,
             },
         );
@@ -80,6 +83,7 @@ pub fn signals(
                 name: entry.title.name.clone(),
                 weight: narrow(0.45 * recency(days_since(entry.added_at, now))),
                 watched: false,
+                liked: false,
                 at: entry.added_at,
             });
     }
@@ -95,9 +99,11 @@ pub fn signals(
                 name: String::new(),
                 weight: 0.0,
                 watched: false,
+                liked: false,
                 at: opinion.updated_at,
             });
         signal.weight = narrow(weight);
+        signal.liked = opinion.liked;
     }
     let mut signals: Vec<_> = signals.into_values().collect();
     signals.sort_by(|a, b| {

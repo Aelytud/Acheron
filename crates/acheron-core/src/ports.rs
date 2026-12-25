@@ -6,10 +6,12 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::media::{
-    CatalogInfo, CatalogPage, CatalogQuery, FileMatch, ImageSlot, LibraryFile, MediaKind,
-    ScanStatus, TitleDetail, TitleEdit, TitleExtra, TitleImage, TitleSummary,
+    CatalogInfo, CatalogPage, CatalogQuery, FileMatch, FileScenes, ImageSlot, LibraryFile,
+    MediaKind, ScanStatus, TitleDetail, TitleEdit, TitleExtra, TitleImage, TitleSummary,
 };
-use crate::playback::{MediaFacts, PlaybackInput, PlaybackRequest, SessionInfo};
+use crate::playback::{
+    Canvas, Frame, FrameShape, Look, MediaFacts, PlaybackInput, PlaybackRequest, SessionInfo, Shot,
+};
 use crate::stream::{ResolvedStream, StreamList};
 use crate::user::{ApiToken, Opinion, Preferences, Progress, WatchlistEntry};
 
@@ -80,13 +82,18 @@ pub trait Player: Send + Sync {
     /// WebVTT with times relative to second 0 of the media element.
     async fn subtitle(&self, owner: &str, id: Uuid, track: u32) -> CoreResult<String>;
     async fn probe(&self, input: &PlaybackInput) -> CoreResult<MediaFacts>;
-    /// A JPEG of the picture near `at_secs`, cut to the shape of the slot.
+    /// Finds black bars and what else [`Self::frame`] has to know about the file.
+    async fn canvas(&self, input: &PlaybackInput) -> CoreResult<Canvas>;
+    /// Looks through the video for its best pictures. Takes a while.
+    async fn look(&self, input: &PlaybackInput) -> CoreResult<Look>;
+    /// A picture without black bars, cut to the shape around its focus.
     async fn frame(
         &self,
         input: &PlaybackInput,
-        at_secs: f64,
-        slot: ImageSlot,
-    ) -> CoreResult<Vec<u8>>;
+        canvas: &Canvas,
+        shot: Shot,
+        shape: FrameShape,
+    ) -> CoreResult<Frame>;
     fn active_sessions(&self) -> usize;
 }
 
@@ -180,6 +187,15 @@ pub trait Store: Send + Sync {
         image: &TitleImage,
     ) -> CoreResult<()>;
     async fn remove_title_image(&self, title_id: &str, slot: ImageSlot) -> CoreResult<()>;
+
+    // Scenes of files
+    /// Files whose scenes were taken, with the time of the file then.
+    async fn files_with_scenes(&self) -> CoreResult<Vec<(Uuid, DateTime<Utc>)>>;
+    async fn scenes(&self, files: &[Uuid]) -> CoreResult<Vec<FileScenes>>;
+    /// JPEG of a scene, by its place in the list.
+    async fn scene_picture(&self, file: Uuid, place: u16) -> CoreResult<Vec<u8>>;
+    /// Replaces the scenes of the file; one picture for each scene.
+    async fn save_scenes(&self, scenes: &FileScenes, pictures: &[Vec<u8>]) -> CoreResult<()>;
 
     // Opinions, newest first
     async fn opinions(&self, user: &str) -> CoreResult<Vec<Opinion>>;

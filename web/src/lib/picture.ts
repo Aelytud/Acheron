@@ -28,3 +28,14 @@ export async function fitPicture(file: Blob, slot: ImageSlot): Promise<Blob> {
     canvas.toBlob((blob) => (blob ? done(blob) : failed(new Error('The picture could not be converted.'))), 'image/jpeg', 0.86);
   });
 }
+
+/** Own pictures carry the place to look at in their address: `focus=60-20`, percent from left and top. */
+export function focusOf(src: string | null): string | null {
+  const found = src?.match(/[?&]focus=(\d{1,3})-(\d{1,3})(?:&|$)/);
+  return found ? `${Math.min(100, Number(found[1]))}% ${Math.min(100, Number(found[2]))}%` : null;
+}
+
+/** Metahub has the same background in 1920 pixels for wide screens. */
+export function widePicture(src: string): string {
+  return src.replace(/^(https:\/\/images\.metahub\.space\/background\/)medium\//, '$1large/');
+}

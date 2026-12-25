@@ -9,7 +9,7 @@ use acheron_core::ports::{Library, Metadata, Player, Store, StreamSource};
 use acheron_db::{MIGRATIONS, MemoryStore, PostgresRbacStore, PostgresStore};
 use acheron_library::{LibraryService, Seafile};
 use acheron_playback::FfmpegPlayer;
-use acheron_server::{AppState, Pool, Sessions, SourceCheck, StoreTokenVerifier};
+use acheron_server::{AppState, Canvases, Pool, Sessions, SourceCheck, StoreTokenVerifier};
 use acheron_sources::{AioStreams, StremioMetadata, http_client};
 use anyhow::Context as _;
 use kronos_config::{AppConfig as _, Source};
@@ -79,6 +79,7 @@ pub async fn serve(source: Source) -> anyhow::Result<()> {
         sessions: Sessions::default(),
         source_check: SourceCheck::default(),
         pool,
+        canvases: Canvases::default(),
     };
     server
         .serve(auth.install(acheron_server::router(state)), shutdown)

@@ -5,6 +5,7 @@
   import { onMount } from 'svelte';
   import { libraryApi } from '$lib/api/library.js';
   import { systemApi } from '$lib/api/system.js';
+  import PosterGrid from '$lib/components/PosterGrid.svelte';
   import MatchDialog from '$lib/components/MatchDialog.svelte';
   import ScanLine from '$lib/components/ScanLine.svelte';
   import TitleEditor from '$lib/components/TitleEditor.svelte';
@@ -15,6 +16,7 @@
   import { Resource } from '$lib/state/resource.svelte.js';
   import { session } from '$lib/state/session.svelte.js';
   import type { LibraryFile, LibraryFilter, ScanStatus } from '$lib/types/library.js';
+  import type { TitleSummary } from '$lib/types/media.js';
   import type { Instance } from '$lib/types/system.js';
 
   const mayRead = $derived(session.can('library.read'));
@@ -54,8 +56,12 @@
   const FILTERS: LibraryFilter[] = ['all', 'matched', 'unmatched'];
   const filter = $derived(FILTERS.find((f) => f === page.url.searchParams.get('state')) ?? 'all');
   function setFilter(value: string): void {
-    void goto(value === 'all' ? '/library' : `/library?state=${value}`, { replaceState: true, keepFocus: true, noScroll: true });
+    void goto(value === 'all' ? '/library?view=files' : `/library?state=${value}`, { replaceState: true, keepFocus: true, noScroll: true });
   }
+
+  /** Films to look at, or files to look after. */
+  const view = $derived(page.url.searchParams.get('view') === 'files' || filter !== 'all' ? 'files' : 'titles');
+  const setView = (to: string): void => void goto(to === 'files' ? '/library?view=files' : '/library', { replaceState: true, keepFocus: true, noScroll: true });
 
   let text = $state('');
   const all = $derived(files.data ?? []);
@@ -67,9 +73,22 @@
         (!q || `${f.titleName ?? ''} ${f.path}`.toLowerCase().includes(q))
     );
   });
+  const idOf = (f: LibraryFile): string => f.titleId ?? `local:${f.id}`;
+  /** One card for a series, the last addition first. */
+  const titles = $derived.by(() => {
+    const found = new Map<string, TitleSummary>();
+    for (const f of [...rows].sort((a, b) => b.addedAt.localeCompare(a.addedAt))) {
+      const id = idOf(f);
+      if (found.has(id)) continue;
+      found.set(id, {
+        id, kind: f.kind, name: f.titleName ?? f.parsedName, year: f.parsedYear ? String(f.parsedYear) : null, poster: f.titlePoster,
+        background: null, logo: null, description: null, rating: null, genres: []
+      });
+    }
+    return [...found.values()];
+  });
   const unmatched = $derived(all.filter((f) => f.titleId === null).length);
 
-  const idOf = (f: LibraryFile): string => f.titleId ?? `local:${f.id}`;
   let matching = $state<LibraryFile | null>(null);
 
   let editing = $state<LibraryFile | null>(null);
@@ -134,14 +153,19 @@
   {:else}
     {#if files.error}<StaleNote message={files.error} busy={files.busy} onretry={() => void load()} />{/if}
     <div class="tools">
-      <Segmented
+      <Segmented value={view} items={[{ value: 'titles', label: 'Titles' }, { value: 'files', label: 'Files' }]} onchange={setView} />
+      {#if view === 'files'}<Segmented
         value={filter}
         items={[{ value: 'all', label: 'All' }, { value: 'matched', label: 'Matched' }, { value: 'unmatched', label: unmatched ? `No match (${unmatched})` : 'No match' }]}
         onchange={setFilter}
-      />
-      <div class="find"><Input icon="search" type="search" aria-label="Filter files" placeholder="Title or file name" autocomplete="off" bind:value={text} /></div>
+      />{/if}
+      <div class="find"><Input icon="search" type="search" aria-label="Filter the library" placeholder="Title or file name" autocomplete="off" bind:value={text} /></div>
     </div>
-    <Table {columns} {rows} rowKey={(f) => f.id} loading={files.loading} defaultSort={{ key: 'title', dir: 'asc' }} rowActions={actions} {empty} />
+    {#if view === 'titles' && (files.loading || titles.length > 0)}
+      <PosterGrid {titles} pending={files.loading ? 18 : 0} showKind />
+    {:else if view === 'titles'}
+      {@render empty()}
+    {:else}<Table {columns} {rows} rowKey={(f) => f.id} loading={files.loading} defaultSort={{ key: 'title', dir: 'asc' }} rowActions={actions} {empty} />{/if}
   {/if}
 </div>
 
@@ -187,6 +211,10 @@
     max-width: 320px;
   }
   .title {
+    display: block;
+    max-width: 340px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     text-decoration: none;
     white-space: nowrap;
   }
@@ -203,6 +231,9 @@
     justify-content: flex-end;
   }
   @media (max-width: 720px) {
+    .title {
+      max-width: 200px;
+    }
     .find {
       max-width: none;
     }

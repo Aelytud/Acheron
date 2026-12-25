@@ -65,7 +65,7 @@
     {#each titles as title, i (`${title.kind}/${title.id}`)}
       {const place = $derived(started(title))}
       <div class={['slide', { 'is-on': i === current }]} inert={i !== current}>
-        <Backdrop src={ready.has(i) ? title.background : null} first={i === 0}>
+        <Backdrop src={ready.has(i) ? title.background : null} poster={title.background ? null : title.poster} first={i === 0} low>
           <TitleHead {title} level={2} />
           <p class="about">{title.description ?? ''}</p>
           <div class="acts">
@@ -77,7 +77,7 @@
     {/each}
   </div>
   {#if count > 1}
-    <div class="turn" data-theme="true-dark">
+    <div class="turn">
       <Button variant="ghost" size="sm" icon="chevron-left" label="Previous title" tooltip={false} onclick={() => choose(current - 1)} />
       <div class="marks">
         {#each titles as title, i (`${title.kind}/${title.id}`)}
@@ -134,8 +134,8 @@
   .turn {
     position: absolute;
     z-index: 2;
-    right: calc(var(--s-gutter) + var(--space-6));
-    bottom: var(--space-8);
+    right: calc(var(--s-gutter) - var(--space-2));
+    bottom: 0;
     display: flex;
     align-items: center;
     gap: var(--space-1);
@@ -156,18 +156,18 @@
     width: 12px;
     height: 3px;
     border-radius: 2px;
-    background: rgb(255 255 255 / 0.36);
+    background: color-mix(in srgb, var(--ink) 28%, transparent);
     overflow: hidden;
     transition: width var(--dur-3) var(--ease-out);
   }
   .marks button:hover span {
-    background: rgb(255 255 255 / 0.64);
+    background: color-mix(in srgb, var(--ink) 60%, transparent);
   }
   .marks .is-on span {
     width: 32px;
   }
   .marks .is-on span:empty {
-    background: white;
+    background: var(--ink);
   }
   .marks button:focus-visible {
     outline: 2px solid var(--focus);
@@ -178,7 +178,7 @@
   .marks i {
     display: block;
     height: 100%;
-    background: white;
+    background: var(--ink);
     transform-origin: left;
     animation: fill var(--turn) linear both paused;
   }
@@ -198,8 +198,8 @@
   }
   @media (max-width: 720px) {
     .turn {
-      right: calc(var(--s-gutter) + var(--space-2));
-      bottom: var(--space-4);
+      right: calc(var(--s-gutter) - var(--space-1));
+      bottom: 0;
     }
     .turn > :global(.u-btn) {
       display: none;

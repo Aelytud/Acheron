@@ -7,14 +7,17 @@ mod args;
 mod body;
 mod decision;
 mod direct;
+mod faces;
 mod fmp4;
 mod frame;
 mod hls;
 mod language;
+mod look;
 mod player;
 mod probe;
 mod process;
 mod session;
+mod still;
 mod subtitles;
 
 pub use player::FfmpegPlayer;

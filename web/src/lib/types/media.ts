@@ -30,7 +30,10 @@ export interface TitleDetail extends TitleSummary {
   runtime: string | null;
   cast: string[];
   directors: string[];
+  writers: string[];
   country: string | null;
+  awards: string | null;
+  releasedAt: string | null;
   /** YouTube id. */
   trailer: string | null;
   /** Empty for movies; ordered by season, specials last. */
@@ -50,10 +53,34 @@ export interface TitlePage extends TitleDetail {
   progress: Progress[];
   next: NextUp | null;
   libraryVideoIds: string[];
+  /** Files of the library, only for people who may see it. */
+  files: TitleVideo[];
   /** Liked, not for me, or nothing said. */
   opinion: boolean | null;
   /** The person may change name, texts and pictures of this title. */
   editable: boolean;
+}
+
+export interface TitleVideo {
+  id: string;
+  videoId: string;
+  name: string;
+  folder: string;
+  sizeBytes: number;
+  durationSecs: number | null;
+  resolution: string | null;
+  videoCodec: string | null;
+  audioLanguages: string[];
+  modifiedAt: string;
+  addedAt: string;
+  /** Chapters, or good places of the video; empty until the server looked for them. */
+  scenes: Scene[];
+}
+
+export interface Scene {
+  atSecs: number;
+  title: string | null;
+  picture: string;
 }
 
 export interface CatalogInfo {

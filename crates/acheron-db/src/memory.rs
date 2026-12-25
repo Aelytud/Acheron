@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use acheron_core::media::{
-    ImageInfo, ImageSlot, LibraryFile, TitleEdit, TitleExtra, TitleImage, TitleSummary,
+    FileScenes, ImageInfo, ImageSlot, LibraryFile, TitleEdit, TitleExtra, TitleImage, TitleSummary,
 };
 use acheron_core::ports::Store;
 use acheron_core::user::{ApiToken, Opinion, Preferences, Progress, WatchlistEntry};
@@ -27,6 +27,7 @@ struct State {
     tokens: Vec<StoredToken>,
     edits: BTreeMap<String, TitleEdit>,
     images: BTreeMap<(String, ImageSlot), TitleImage>,
+    scenes: BTreeMap<Uuid, (FileScenes, Vec<Vec<u8>>)>,
 }
 
 #[derive(Default)]
@@ -59,6 +60,8 @@ impl State {
                     Some(ImageInfo {
                         slot,
                         automatic: image.automatic,
+                        focus: image.focus,
+                        revision: image.revision,
                         updated_at: image.updated_at,
                     })
                 })
@@ -307,6 +310,7 @@ impl Store for MemoryStore {
         let is_gone = |title: &str| local_file_id(title).is_some_and(|id| ids.contains(&id));
         state.edits.retain(|title, _| !is_gone(title));
         state.images.retain(|(title, _), _| !is_gone(title));
+        state.scenes.retain(|id, _| !ids.contains(id));
         Ok(())
     }
 
@@ -366,6 +370,42 @@ impl Store for MemoryStore {
 
     async fn remove_title_image(&self, title_id: &str, slot: ImageSlot) -> CoreResult<()> {
         self.state().images.remove(&(title_id.to_owned(), slot));
+        Ok(())
+    }
+
+    async fn files_with_scenes(&self) -> CoreResult<Vec<(Uuid, DateTime<Utc>)>> {
+        let state = self.state();
+        Ok(state
+            .scenes
+            .values()
+            .map(|(s, _)| (s.file_id, s.modified_at))
+            .collect())
+    }
+
+    async fn scenes(&self, files: &[Uuid]) -> CoreResult<Vec<FileScenes>> {
+        let state = self.state();
+        Ok(files
+            .iter()
+            .filter_map(|id| state.scenes.get(id).map(|(scenes, _)| scenes.clone()))
+            .collect())
+    }
+
+    async fn scene_picture(&self, file: Uuid, place: u16) -> CoreResult<Vec<u8>> {
+        self.state()
+            .scenes
+            .get(&file)
+            .and_then(|(_, pictures)| pictures.get(usize::from(place)).cloned())
+            .ok_or_else(|| CoreError::NotFound("Picture".into()))
+    }
+
+    async fn save_scenes(&self, scenes: &FileScenes, pictures: &[Vec<u8>]) -> CoreResult<()> {
+        let scenes = FileScenes {
+            modified_at: micros(scenes.modified_at),
+            ..scenes.clone()
+        };
+        self.state()
+            .scenes
+            .insert(scenes.file_id, (scenes, pictures.to_vec()));
         Ok(())
     }
 

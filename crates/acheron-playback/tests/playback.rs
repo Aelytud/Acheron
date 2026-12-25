@@ -10,8 +10,9 @@ use std::process::Command;
 use std::time::Duration;
 
 use acheron_core::CoreError;
-use acheron_core::media::ImageSlot;
-use acheron_core::playback::{PlaybackInput, PlaybackMode, PlaybackRequest};
+use acheron_core::playback::{
+    Canvas, FrameShape, PlaybackInput, PlaybackMode, PlaybackRequest, Shot,
+};
 use acheron_core::ports::Player;
 use acheron_core::stream::ExternalSubtitle;
 use common::{SECRET, Upstream, ffprobe, frames, media, read, request, rig, succeeded};
@@ -559,15 +560,80 @@ async fn a_picture_out_of_the_video() {
     let Some(media) = media() else { return };
     let rig = rig(|_| {});
     let input = PlaybackInput::File(media.mp4.clone());
-    for slot in ImageSlot::ALL {
-        let picture = rig.player.frame(&input, 1.0, slot).await.unwrap();
-        assert!(picture.starts_with(&[0xFF, 0xD8, 0xFF]) && picture.len() > 500);
+    let canvas = rig.player.canvas(&input).await.unwrap();
+    let shot = |at_secs| Shot {
+        at_secs,
+        keyframe: false,
+        focus: None,
+    };
+    for (shape, size) in [
+        (FrameShape::Poster, "600,900"),
+        (FrameShape::Background, "320,180"),
+        (FrameShape::Scene, "640,360"),
+    ] {
+        // Far behind the end is the last picture.
+        for at in [1.0, 9999.0] {
+            let frame = rig.player.frame(&input, &canvas, shot(at), shape).await;
+            let bytes = frame.unwrap().bytes;
+            assert!(bytes.starts_with(&[0xFF, 0xD8, 0xFF]));
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("a.jpg");
+            std::fs::write(&file, bytes).unwrap();
+            assert_eq!(ffprobe(&file, "stream=width,height").trim(), size);
+        }
     }
     let missing = PlaybackInput::File("/nowhere.mkv".into());
-    assert!(
-        rig.player
-            .frame(&missing, 1.0, ImageSlot::Poster)
-            .await
-            .is_err()
-    );
+    let poster = FrameShape::Poster;
+    let failed = rig.player.frame(&missing, &canvas, shot(1.0), poster).await;
+    assert!(failed.is_err());
+    assert!(rig.player.look(&missing).await.is_err());
+}
+
+#[tokio::test]
+async fn bars_of_a_video_are_cut_off() {
+    if media().is_none() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("pillars.mp4");
+    let made = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=480x360:rate=10:duration=24",
+        ])
+        .args([
+            "-vf",
+            "pad=640:360:80:0",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+        ])
+        .args(["-g", "10", "-pix_fmt", "yuv420p"])
+        .arg(&file)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let rig = rig(|_| {});
+    let input = PlaybackInput::File(file);
+    let look = rig.player.look(&input).await.unwrap();
+    assert!((look.canvas.left - 0.125).abs() < 0.01, "{:?}", look.canvas);
+    assert!((look.canvas.right - 0.125).abs() < 0.01);
+    assert_eq!((look.canvas.top, look.canvas.bottom), (0.0, 0.0));
+    let canvas = rig.player.canvas(&input).await.unwrap();
+    assert_eq!(canvas, Canvas { ..look.canvas });
+    let shape = FrameShape::Background;
+    let frame = rig
+        .player
+        .frame(&input, &canvas, look.background, shape)
+        .await;
+    let picture = dir.path().join("a.jpg");
+    std::fs::write(&picture, frame.unwrap().bytes).unwrap();
+    let size = ffprobe(&picture, "stream=width,height");
+    let width: u32 = size.split(',').next().unwrap().parse().unwrap();
+    assert!((470..=480).contains(&width), "{size}");
 }

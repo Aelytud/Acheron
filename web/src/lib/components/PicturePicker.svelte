@@ -5,7 +5,7 @@
   import { clock } from '$lib/format.js';
   import { fitPicture } from '$lib/picture.js';
   import type { ImageSlot, PictureState, TitleFile } from '$lib/types/library.js';
-  import type { MediaKind } from '$lib/types/media.js';
+  import type { MediaKind, Scene } from '$lib/types/media.js';
   import Artwork from './Artwork.svelte';
 
   interface Props {
@@ -13,12 +13,14 @@
     id: string;
     slot: ImageSlot;
     files: TitleFile[];
+    /** Places the server found worth a look. */
+    scenes: (Scene & { fileId: string })[];
     state: PictureState;
     current: string | null;
     name: string;
     onchanged: () => Promise<void>;
   }
-  let { kind, id, slot, files, state: from, current, name, onchanged }: Props = $props();
+  let { kind, id, slot, files, scenes, state: from, current, name, onchanged }: Props = $props();
 
   const ORIGIN: Record<PictureState, string> = {
     original: 'From the catalog',
@@ -44,6 +46,11 @@
     }, 250);
     return () => clearTimeout(timer);
   });
+
+  /** Titles with many files: only the scenes of the chosen one. */
+  const places = $derived(scenes.filter((s) => s.fileId === fileId));
+  /** A chapter begins between two pictures; a moment later it shows itself. */
+  const inside = (s: Scene): number => Math.min(Math.round(s.atSecs) + (s.title ? 3 : 0), Math.floor(length));
 
   let busy = $state<'frame' | 'upload' | 'reset' | null>(null);
   async function change(what: 'frame' | 'upload' | 'reset', action: () => Promise<unknown>): Promise<void> {
@@ -91,6 +98,17 @@
         <Select label="File" value={fileId} options={files.map((f) => ({ value: f.id, label: f.name }))} onchange={(v) => ((fileId = v), (failed = false))} />
       {/if}
       <Slider label="Time" min={0} max={Math.max(1, Math.floor(length))} step={1} format={clock} bind:value={at} onchange={() => (failed = false)} />
+      {#if places.length > 0}
+        <ul>
+          {#each places as s (s.atSecs)}
+            <li>
+              <button type="button" class="ac-edge" aria-label="{s.title ?? 'Scene'} at {clock(s.atSecs)}" aria-pressed={at === inside(s)} onclick={() => ((at = inside(s)), (failed = false))}>
+                <img src={s.picture} alt="" loading="lazy" />
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
       <div class="acts">
         <Button size="sm" variant="primary" loading={busy === 'frame'} disabled={busy !== null || waiting || failed} onclick={() => void change('frame', () => libraryApi.takeFrame(kind, id, slot, fileId, Math.min(at, length)))}>Use this picture</Button>
       </div>
@@ -149,6 +167,33 @@
   }
   .is-waiting img {
     opacity: 0.5;
+  }
+  ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li button {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--bg-200);
+    aspect-ratio: 16 / 9;
+    cursor: pointer;
+  }
+  li img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  li button[aria-pressed='true']::after {
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
   .acts {
     display: flex;

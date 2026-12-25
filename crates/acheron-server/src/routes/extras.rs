@@ -3,8 +3,10 @@
 use acheron_core::CoreError;
 use acheron_core::access::{LIBRARY_MANAGE, LIBRARY_READ};
 use acheron_core::media::{
-    ImageInfo, ImageSlot, MediaKind, TitleDetail, TitleEdit, TitleExtra, TitleImage,
+    Focus, ImageInfo, ImageSlot, MediaKind, PICTURE_REVISION, TitleDetail, TitleEdit, TitleExtra,
+    TitleImage,
 };
+use acheron_core::playback::{Frame, Shot};
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -118,11 +120,13 @@ pub async fn save(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn chosen(content_type: &str, bytes: Vec<u8>) -> TitleImage {
+fn chosen(content_type: &str, bytes: Vec<u8>, focus: Option<Focus>) -> TitleImage {
     TitleImage {
         content_type: content_type.to_owned(),
         bytes,
         automatic: false,
+        focus,
+        revision: PICTURE_REVISION,
         updated_at: Utc::now(),
     }
 }
@@ -136,7 +140,7 @@ pub async fn upload(
     owned(&state, &viewer, &id).await?;
     let content_type = picture_type(&body)
         .ok_or_else(|| ApiError::validation("the picture must be a JPEG, PNG or WebP"))?;
-    let image = chosen(content_type, body.to_vec());
+    let image = chosen(content_type, body.to_vec(), None);
     state.store.save_title_image(&id, slot, &image).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -159,7 +163,7 @@ pub async fn take(
         return Err(CoreError::NotFound("File".to_owned()).into());
     }
     let picture = picture(&state, body.file_id, body.at_secs, slot).await?;
-    let image = chosen("image/jpeg", picture);
+    let image = chosen("image/jpeg", picture.bytes, Some(picture.focus));
     state.store.save_title_image(&id, slot, &image).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -176,19 +180,27 @@ pub async fn reset(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn picture(
-    state: &AppState,
-    file: Uuid,
-    at_secs: f64,
-    slot: ImageSlot,
-) -> AppResult<Vec<u8>> {
+async fn picture(state: &AppState, file: Uuid, at_secs: f64, slot: ImageSlot) -> AppResult<Frame> {
     let file = state.store.library_file(file).await?;
     let end = file.duration_secs.unwrap_or(f64::MAX);
     if !at_secs.is_finite() || at_secs < 0.0 || at_secs > end {
         return Err(ApiError::validation("the time is not in the video").into());
     }
     let input = state.library.resolve(&file).await?;
-    Ok(state.player.frame(&input, at_secs, slot).await?)
+    let key = (file.id, file.modified_at);
+    let canvas = match state.canvases.get(&key) {
+        Some(canvas) => canvas,
+        None => state.canvases.keep(key, state.player.canvas(&input).await?),
+    };
+    let shot = Shot {
+        at_secs,
+        keyframe: false,
+        focus: None,
+    };
+    Ok(state
+        .player
+        .frame(&input, &canvas, shot, slot.into())
+        .await?)
 }
 
 #[derive(Debug, Deserialize)]
@@ -210,7 +222,7 @@ pub async fn frame(
         (CONTENT_TYPE, "image/jpeg"),
         (CACHE_CONTROL, "private, max-age=600"),
     ];
-    Ok((headers, picture).into_response())
+    Ok((headers, picture.bytes).into_response())
 }
 
 pub async fn image(
@@ -226,4 +238,16 @@ pub async fn image(
         (CACHE_CONTROL, FOREVER.to_owned()),
     ];
     Ok((headers, image.bytes).into_response())
+}
+
+/// Picture of a scene; its place is the one in the list of the title page.
+pub async fn scene(
+    viewer: Viewer,
+    State(state): State<AppState>,
+    Path((id, place)): Path<(Uuid, u16)>,
+) -> AppResult<Response> {
+    viewer.require(LIBRARY_READ)?;
+    let picture = state.store.scene_picture(id, place).await?;
+    let headers = [(CONTENT_TYPE, "image/jpeg"), (CACHE_CONTROL, FOREVER)];
+    Ok((headers, picture).into_response())
 }

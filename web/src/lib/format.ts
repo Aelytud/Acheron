@@ -74,3 +74,23 @@ export function languageName(value: string | null): string {
   if (!code) return value === 'und' ? 'Unknown language' : value;
   return new Intl.DisplayNames('en', { type: 'language', fallback: 'none' }).of(code) ?? value;
 }
+
+/** Catalogs write `173 min`; anything else stays as it is. */
+export function runtimeText(value: string | null): string | null {
+  const found = value?.trim().match(/^(\d+)\s*(min(utes)?\.?)?$/i);
+  return found ? minutes(Number(found[1]) * 60) : value;
+}
+
+const CODECS: Record<string, string> = { h264: 'H.264', hevc: 'HEVC', h265: 'HEVC', av1: 'AV1', vp9: 'VP9', vp8: 'VP8', mpeg4: 'MPEG-4', mpeg2video: 'MPEG-2' };
+export const codecName = (codec: string): string => CODECS[codec.toLowerCase()] ?? codec.toUpperCase();
+
+/** Length, picture, sound and size of a file. */
+export function fileFacts(file: { durationSecs: number | null; resolution: string | null; videoCodec: string | null; audioLanguages: string[]; sizeBytes: number }): string[] {
+  return [
+    file.durationSecs ? minutes(file.durationSecs) : null,
+    file.resolution,
+    file.videoCodec ? codecName(file.videoCodec) : null,
+    file.audioLanguages.map(languageName).join(', '),
+    fileSize(file.sizeBytes)
+  ].filter((fact): fact is string => Boolean(fact));
+}
