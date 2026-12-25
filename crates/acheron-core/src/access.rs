@@ -52,5 +52,5 @@ pub const CATALOG: PermissionCatalog = PermissionCatalog::new(&[
     },
 ]);
 
-/// Permissions of the default access group.
-pub const DEFAULT_ACCESS: &[&str] = &[WATCH, LIBRARY_READ];
+/// Permissions of the default access group. The files on the server need a group of their own.
+pub const DEFAULT_ACCESS: &[&str] = &[WATCH];

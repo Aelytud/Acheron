@@ -43,8 +43,8 @@ pub struct Home {
 
 pub async fn home(viewer: Viewer, State(state): State<AppState>) -> Json<Home> {
     let (progress, watchlist, library, catalogs, (shelves, best)) = tokio::join!(
-        continue_watching(&state, viewer.id()),
-        watchlist(&state, viewer.id()),
+        continue_watching(&state, &viewer),
+        watchlist(&state, &viewer),
         library_titles(&state, &viewer),
         catalog_rows(&state),
         shelves(&state, viewer.id()),
@@ -151,15 +151,19 @@ async fn in_time<T>(load: impl Future<Output = CoreResult<T>>) -> CoreResult<T> 
         .unwrap_or_else(|_| Err(CoreError::Upstream("no answer in time".to_owned())))
 }
 
-async fn continue_watching(state: &AppState, user: &str) -> Vec<Progress> {
+async fn continue_watching(state: &AppState, viewer: &Viewer) -> Vec<Progress> {
     let recent = or_empty(
-        state.store.recent_progress(user, RECENT_TITLES).await,
+        state
+            .store
+            .recent_progress(viewer.id(), RECENT_TITLES)
+            .await,
         "continue",
     );
     join_all(
         recent
             .into_iter()
-            .map(|latest| continue_title(state, user, latest)),
+            .filter(|latest| viewer.sees(&latest.title_id))
+            .map(|latest| continue_title(state, viewer.id(), latest)),
     )
     .await
     .into_iter()
@@ -187,10 +191,11 @@ async fn continue_title(state: &AppState, user: &str, latest: Progress) -> Optio
     }
 }
 
-async fn watchlist(state: &AppState, user: &str) -> Vec<TitleSummary> {
-    or_empty(state.store.watchlist(user).await, "watchlist")
+async fn watchlist(state: &AppState, viewer: &Viewer) -> Vec<TitleSummary> {
+    or_empty(state.store.watchlist(viewer.id()).await, "watchlist")
         .into_iter()
         .map(|entry| entry.title)
+        .filter(|title| viewer.sees(&title.id))
         .take(ROW_LEN)
         .collect()
 }

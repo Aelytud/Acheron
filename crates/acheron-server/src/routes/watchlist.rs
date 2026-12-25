@@ -14,7 +14,8 @@ pub async fn list(
     viewer: Viewer,
     State(state): State<AppState>,
 ) -> AppResult<Json<Items<WatchlistEntry>>> {
-    let items = state.store.watchlist(viewer.id()).await?;
+    let mut items = state.store.watchlist(viewer.id()).await?;
+    items.retain(|entry| viewer.sees(&entry.title.id));
     Ok(Json(Items { items }))
 }
 

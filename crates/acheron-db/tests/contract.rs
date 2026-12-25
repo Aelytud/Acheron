@@ -770,7 +770,13 @@ async fn rbac_postgres() {
     let Some(schema) = TestSchema::create().await else {
         return;
     };
-    rbac(&PostgresRbacStore::new(schema.pool.clone())).await;
+    let store = PostgresRbacStore::new(schema.pool.clone());
+    // The migrations bring the group for the files on the server.
+    let seeded = store.get_group("grp-acheron-seafile").await.unwrap();
+    let permissions: Vec<_> = seeded.unwrap().permissions.into_iter().collect();
+    assert_eq!(permissions, ["library.read", "media.watch"]);
+    assert!(store.delete_group("grp-acheron-seafile").await.unwrap());
+    rbac(&store).await;
     schema.drop().await;
 }
 

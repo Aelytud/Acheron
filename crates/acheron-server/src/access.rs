@@ -6,6 +6,8 @@ use axum::http::request::Parts;
 use kronos_auth::Principal;
 use kronos_http::{ApiError, ApiResult};
 
+use crate::titles::is_local;
+
 /// A signed-in person with `media.watch`, the base permission of every endpoint.
 #[derive(Debug, Clone)]
 pub struct Viewer(pub Principal);
@@ -18,6 +20,11 @@ impl Viewer {
 
     pub fn reads_library(&self) -> bool {
         self.0.has_permission(LIBRARY_READ)
+    }
+
+    /// Lists saved earlier may still name videos of the library.
+    pub fn sees(&self, title_id: &str) -> bool {
+        self.reads_library() || !is_local(title_id)
     }
 
     pub fn require(&self, permission: &str) -> ApiResult<()> {

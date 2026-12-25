@@ -149,5 +149,5 @@ permission **Read-Only**. It gives access to this library only. Encrypted librar
 | --- | --- | --- |
 | `group_prefix` | `grp-acheron-` | Groups of the identity provider that belong to Acheron |
 | `admin_groups` | `[grp-acheron-admin]` | Groups that may do everything |
-| `default_access_group` | `grp-acheron-access` | Group that is created with the permissions to watch and see the library |
+| `default_access_group` | `grp-acheron-access` | Group that is created with the permission to watch. The files on the server need `library.read`, see [Permissions](architecture.md#permissions) |
 | `default_admin_group` | `grp-acheron-admin` | Group that is created with all permissions |

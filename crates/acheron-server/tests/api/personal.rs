@@ -1,7 +1,8 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::support::{ANNA, BEN, TestApp};
+use crate::support::{ANNA, As, BEN, TestApp};
+use acheron_core::media::MediaKind;
 
 #[tokio::test]
 async fn the_watchlist_is_personal() {
@@ -118,4 +119,26 @@ async fn history_checks_limit_and_cursor() {
     }
     let reply = app.get(ANNA, "/history?cursor=yesterday").await;
     assert_eq!(reply.code(), "bad_request");
+}
+
+#[tokio::test]
+async fn saved_lists_hide_library_videos_from_people_without_the_library() {
+    let app = TestApp::new().await;
+    let file = app.add_file(None, MediaKind::Movie, "holiday.mkv").await;
+    let id = format!("local:{}", file.id);
+    let watched = json!({ "videoIds": [id], "watched": true });
+    app.put(ANNA, &format!("/titles/movie/{id}/watched"), watched)
+        .await
+        .ok();
+    app.put(ANNA, &format!("/watchlist/movie/{id}"), json!(null))
+        .await
+        .ok();
+    let without = As::User("anna", &["media.watch"]);
+    for path in ["/history", "/watchlist"] {
+        let seen = app.get(ANNA, path).await.ok();
+        assert_eq!(seen["items"].as_array().unwrap().len(), 1, "{path}");
+        assert_eq!(app.get(without, path).await.ok()["items"], json!([]));
+    }
+    let home = app.get(without, "/home").await.ok().to_string();
+    assert!(!home.contains(&id));
 }

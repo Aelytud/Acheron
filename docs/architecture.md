@@ -131,7 +131,8 @@ knows about them, including corrected matches, is in the database.
 | `system.read` | State of sources, scans and playback |
 | `rbac.read`, `rbac.manage` | See and change access groups |
 
-Members of `grp-acheron-access` start with `media.watch` and `library.read`, members of
+Members of `grp-acheron-access` start with `media.watch`: the catalog, not the files on the server.
+Those need `library.read`, which the group `grp-acheron-seafile` has. Members of
 `grp-acheron-admin` may do everything.
 
 ## Limits

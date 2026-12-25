@@ -54,6 +54,7 @@ pub async fn list(
         .last()
         .filter(|_| more)
         .map(|p| p.updated_at.timestamp_micros().to_string());
+    items.retain(|p| viewer.sees(&p.title_id));
     Ok(Json(History { items, next_cursor }))
 }
 
