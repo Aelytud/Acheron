@@ -1,9 +1,11 @@
 <script lang="ts">
   import { Button } from '@aelytud/kronos-ui';
+  import { browseApi } from '$lib/api/browse.js';
   import { titleHref, watchHref } from '$lib/links.js';
   import type { Progress, TitleSummary } from '$lib/types/media.js';
   import Backdrop from './Backdrop.svelte';
   import TitleHead from './TitleHead.svelte';
+  import TrailerDialog from './TrailerDialog.svelte';
 
   interface Props {
     titles: TitleSummary[];
@@ -31,6 +33,29 @@
     const next = (current + 1) % Math.max(count, 1);
     if (!ready.has(current) || !ready.has(next)) ready = new Set([...ready, current, next]);
   });
+
+  /* ---------- trailers: the start page does not know them, so each title is asked for with its picture ---------- */
+
+  const keyOf = (t: TitleSummary): string => `${t.kind}/${t.id}`;
+  let trailers = $state.raw<Readonly<Record<string, string | null>>>({});
+  const asked = new Set<string>();
+  let watching = $state.raw<{ video: string; name: string } | null>(null);
+  $effect(() => {
+    for (const i of ready) {
+      const title = titles[i];
+      if (!title || title.id.startsWith('local:') || asked.has(keyOf(title))) continue;
+      asked.add(keyOf(title));
+      // Without an answer there is just no button.
+      browseApi.title(title.kind, title.id).then(
+        (t) => (trailers = { ...trailers, [keyOf(title)]: t.trailer }),
+        () => asked.delete(keyOf(title))
+      );
+    }
+  });
+  function watchTrailer(video: string, name: string): void {
+    chosen = true;
+    watching = { video, name };
+  }
 
   function choose(to: number): void {
     chosen = true;
@@ -64,6 +89,7 @@
   <div class="stack">
     {#each titles as title, i (`${title.kind}/${title.id}`)}
       {const place = $derived(started(title))}
+      {const trailer = $derived(trailers[keyOf(title)])}
       <div class={['slide', { 'is-on': i === current }]} inert={i !== current}>
         <Backdrop src={ready.has(i) ? title.background : null} poster={title.background ? null : title.poster} first={i === 0} low>
           <TitleHead {title} level={2} />
@@ -71,6 +97,7 @@
           <div class="acts">
             <Button variant="primary" icon="play" href={watchHref(title.kind, title.id, place?.videoId)}>{place ? 'Resume' : 'Play'}</Button>
             <Button href={titleHref(title.kind, title.id)}>More</Button>
+            {#if trailer}<Button icon="monitor" onclick={() => watchTrailer(trailer, title.name)}>Trailer</Button>{/if}
           </div>
         </Backdrop>
       </div>
@@ -90,6 +117,8 @@
     </div>
   {/if}
 </section>
+
+{#if watching}<TrailerDialog {...watching} onclose={() => (watching = null)} />{/if}
 
 <style>
   section {

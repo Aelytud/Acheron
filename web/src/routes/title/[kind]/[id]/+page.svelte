@@ -284,7 +284,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-3);
+    /* The row of pictures starts 10 px further left, see TitleActions. */
+    gap: var(--space-2) var(--space-5);
     margin-top: var(--space-6);
   }
   .main {

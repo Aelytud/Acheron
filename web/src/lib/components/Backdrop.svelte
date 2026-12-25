@@ -63,6 +63,16 @@
   .is-low {
     min-height: var(--banner-h);
   }
+  /* Keeps the river of the page off the picture and the text; it shows in the free corner. */
+  .backdrop::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: var(--bg-000);
+    mask-image: radial-gradient(ellipse 46% 60% at 0 0, transparent 20%, black 100%), linear-gradient(to top, transparent, black 32px);
+    mask-composite: intersect;
+  }
   .wide {
     position: absolute;
     inset: 0 0 0 auto;

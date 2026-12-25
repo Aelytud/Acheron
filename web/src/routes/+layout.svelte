@@ -2,10 +2,11 @@
   import '../app.css';
   import { goto, onNavigate } from '$app/navigation';
   import { page } from '$app/state';
-  import { ShortcutHelp, ToastViewport, initKronosTheme, installKeyNav, pageTransition, registerHotkey } from '@aelytud/kronos-ui';
+  import { AsciiLayer, ShortcutHelp, ToastViewport, initKronosTheme, installKeyNav, pageTransition, registerHotkey } from '@aelytud/kronos-ui';
   import { onMount, type Snippet } from 'svelte';
   import TabBar from '$lib/components/TabBar.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
+  import { river } from '$lib/river.js';
   import { session } from '$lib/state/session.svelte.js';
 
   /*
@@ -50,6 +51,7 @@
 {#if bare}
   {@render children()}
 {:else}
+  <div class="river" aria-hidden="true"><AsciiLayer variant={river} cell={12} strength={0.2} speed={0.6} /></div>
   <a class="u-skip" href="#content">Skip to content</a>
   <TopBar onshortcuts={() => (shortcuts = true)} />
   <main id="content" class="u-main-row ac-page" data-nav-main>
@@ -61,7 +63,14 @@
 <ToastViewport />
 
 <style>
+  /* Behind everything and still while the page scrolls. */
+  .river {
+    position: fixed;
+    inset: var(--top-height) 0 0;
+    pointer-events: none;
+  }
   main {
+    position: relative;
     display: block;
     min-height: calc(100dvh - var(--top-height));
     padding-bottom: calc(var(--space-12) + var(--tabs-height));

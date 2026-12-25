@@ -52,6 +52,18 @@ a:hover > .ac-edge::after,
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 60%, transparent);
 }
 
+/* The river runs behind the page: letters that stand right on it keep it at a distance. */
+.ac-page {
+  text-shadow:
+    0 0 2px var(--bg-000),
+    0 0 3px var(--bg-000),
+    0 0 5px var(--bg-000),
+    0 0 8px var(--bg-000);
+}
+.ac-page :is(button, input, textarea, img, .u-btn, .u-card, .u-table-wrap, .u-callout, .u-dialog, .u-drawer, .ac-edge) {
+  text-shadow: none;
+}
+
 .ac-heading {
   margin: 0;
   font-size: 18px;

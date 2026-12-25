@@ -43,9 +43,11 @@
 </div>
 
 <style>
+  /* The first picture, not its invisible button, stands on the line of the text when the row wraps. */
   .quick {
     display: flex;
     gap: var(--space-1);
+    margin-left: -10px;
   }
   .quick :global(.quick-act) {
     width: 40px;
@@ -70,6 +72,7 @@
       grid-auto-columns: minmax(0, 1fr);
       gap: 0;
       width: 100%;
+      margin-left: 0;
     }
     .quick > :global(*) {
       display: flex;

@@ -129,6 +129,9 @@
     max-width: 760px;
   }
   /* Between kit rows the kit draws the line itself. */
+  .box {
+    text-shadow: none;
+  }
   .box > :global([role='group'] + *) {
     border-top: 1px solid var(--line);
   }
