@@ -32,7 +32,7 @@
       class={['wide', { 'is-loaded': loaded === src }]}
       {src}
       srcset={wide === src ? undefined : `${src} 1280w, ${wide} 1920w`}
-      sizes="(max-width: 720px) 100vw, 72vw"
+      sizes="(max-width: 720px) 100vw, 84vw"
       alt=""
       fetchpriority={first ? 'high' : 'low'}
       referrerpolicy="no-referrer"
@@ -50,6 +50,7 @@
 
 <style>
   .backdrop {
+    --wide: min(84vw, 1800px);
     position: relative;
     display: flex;
     align-items: flex-end;
@@ -64,26 +65,31 @@
   .backdrop:not(.is-plain)::before {
     content: '';
     position: absolute;
-    inset: 0;
+    inset: 0 0 auto;
     z-index: -2;
-    background: linear-gradient(to top, transparent, var(--bg-000) 22%);
+    width: 100%;
+    height: calc(var(--wide) * 9 / 16);
+    background: linear-gradient(to top, transparent, var(--bg-000) 30%);
   }
   .is-low {
     min-height: var(--banner-h);
   }
+  /* The whole picture, nothing cut off: it reaches below the text and fades out behind the first row. */
   .wide {
     position: absolute;
-    inset: 0 0 0 auto;
+    inset: 0 0 auto auto;
     z-index: -1;
-    width: 72%;
-    height: 100%;
+    pointer-events: none;
+    width: var(--wide);
+    height: auto;
+    aspect-ratio: 16 / 9;
     object-fit: cover;
     object-position: 50% 22%;
     opacity: 0;
     transition: opacity 400ms var(--ease-out);
     mask-image:
-      linear-gradient(to right, transparent, rgb(0 0 0 / 0.1) 20%, rgb(0 0 0 / 0.62) 40%, black 60%),
-      linear-gradient(to top, transparent, rgb(0 0 0 / 0.5) 18%, black 44%);
+      linear-gradient(to right, transparent, rgb(0 0 0 / 0.04) 7%, rgb(0 0 0 / 0.18) 17%, rgb(0 0 0 / 0.48) 29%, rgb(0 0 0 / 0.82) 41%, black 52%),
+      linear-gradient(to bottom, black 40%, rgb(0 0 0 / 0.55) 56%, rgb(0 0 0 / 0.16) 72%, rgb(0 0 0 / 0.04) 86%, transparent);
     mask-composite: intersect;
   }
   .wide.is-loaded {
@@ -114,12 +120,13 @@
     }
     .wide {
       mask-image:
-        linear-gradient(to right, transparent 6%, rgb(0 0 0 / 0.1) 26%, rgb(0 0 0 / 0.6) 46%, black 68%),
-        linear-gradient(to top, transparent, rgb(0 0 0 / 0.5) 18%, black 44%);
+        linear-gradient(to right, transparent, rgb(0 0 0 / 0.1) 22%, rgb(0 0 0 / 0.55) 42%, black 64%),
+        linear-gradient(to bottom, black 40%, rgb(0 0 0 / 0.55) 56%, rgb(0 0 0 / 0.16) 72%, rgb(0 0 0 / 0.04) 86%, transparent);
     }
   }
   @media (max-width: 720px) {
     .backdrop {
+      --wide: 110vw;
       min-height: 0;
       padding-top: 50vw;
     }
@@ -127,6 +134,7 @@
       inset: 0 0 auto;
       width: 100%;
       height: 62vw;
+      aspect-ratio: auto;
       mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.34) 24%, black 60%);
     }
     .backdrop.is-plain {

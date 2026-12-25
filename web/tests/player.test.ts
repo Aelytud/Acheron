@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clock, dayText, episodeLine, fileSize, languageCode, languageName, minutes, yearText } from '../src/lib/format.ts';
-import { COUNTDOWN_SECS, initialSubtitle, matchAudio, matchSubtitle, nextOfferAt, skippableIntro } from '../src/lib/player/tracks.ts';
+import { COUNTDOWN_SECS, initialSubtitle, matchAudio, matchSubtitle, nextOfferAt, skippableIntro, wantedFirst, wantedSubtitle, wishesOf } from '../src/lib/player/tracks.ts';
 import { cuesAt, parseVtt } from '../src/lib/player/vtt.ts';
 
 test('vtt: tags, entities, position and an unfinished last block', () => {
@@ -25,14 +25,24 @@ const subs = [
   { id: 1, language: 'ger', label: 'German', forced: false },
   { id: 2, language: 'ger', label: 'German forced', forced: true }
 ];
-const wishes = { audioLanguages: ['de'], subtitleLanguages: ['de', 'en'], subtitlesAlways: false };
+const wishes = { audioLanguages: ['de'], subtitleLanguages: ['de', 'en'], subtitles: 'foreign' as const };
 
 test('subtitles start only when they are needed', () => {
   assert.equal(initialSubtitle(subs, audio('jpn'), wishes, languageCode)?.id, 1);
   assert.equal(initialSubtitle(subs, audio('ger'), wishes, languageCode)?.id, 2);
   assert.equal(initialSubtitle(subs.slice(0, 2), audio('ger'), wishes, languageCode), null);
   assert.equal(initialSubtitle(subs, audio(null), wishes, languageCode), null);
-  assert.equal(initialSubtitle(subs, audio('ger'), { ...wishes, subtitlesAlways: true }, languageCode)?.id, 1);
+  assert.equal(initialSubtitle(subs, audio('ger'), { ...wishes, subtitles: 'always' as const }, languageCode)?.id, 1);
+});
+
+test('subtitles that are off leave the signs; languages follow the account', () => {
+  const off = { ...wishes, subtitles: 'off' as const };
+  assert.equal(initialSubtitle(subs, audio('jpn'), off, languageCode), null);
+  assert.equal(initialSubtitle(subs, audio('ger'), off, languageCode)?.id, 2);
+  const own = { audioLanguages: ['auto', 'en', 'de'], subtitleLanguages: [], subtitles: 'off' as const, accountLanguage: 'de' };
+  assert.deepEqual(wishesOf(own), { audioLanguages: ['de', 'en'], subtitleLanguages: ['de', 'en'], subtitles: 'off' });
+  assert.equal(wantedSubtitle(subs, ['fr', 'de'], languageCode)?.id, 1);
+  assert.deepEqual(wantedFirst(subs, ['de'], languageCode).map((t) => t.id), [1, 2, 0]);
 });
 
 test('tracks chosen by hand are found again in another file', () => {

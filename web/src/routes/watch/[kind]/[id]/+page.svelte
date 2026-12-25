@@ -9,14 +9,14 @@
   import { kindParam, titleHref, watchHref } from '$lib/links.js';
   import type { PlayRequest } from '$lib/player/controller.svelte.js';
   import type { TitlePage } from '$lib/types/media.js';
-  import type { Preferences } from '$lib/types/system.js';
+  import type { OwnPreferences } from '$lib/types/system.js';
 
   // Fixed for the life of the page: the player itself changes episode and source.
   const kind = kindParam(page.params.kind);
   const id = page.params.id ?? '';
 
   let request = $state.raw<PlayRequest | null>(null);
-  let prefs = $state.raw<Preferences | null>(null);
+  let prefs = $state.raw<OwnPreferences | null>(null);
   let name = $state('');
   let background = $state<string | null>(null);
   let error = $state<string | null>(null);
@@ -49,13 +49,13 @@
     }
     name = known?.name ?? '';
     background = known?.background ?? null;
-    const last = known?.progress.reduce<TitlePage['progress'][number] | null>((a, p) => (!a || p.updatedAt > a.updatedAt ? p : a), null);
     request = {
       kind,
       titleId: id,
       videoId,
       streamId,
-      bingeGroup: last?.bingeGroup ?? null,
+      // The server knows what was played before; the language counts more.
+      bingeGroup: null,
       startSecs: at !== null && Number.isFinite(Number(at)) ? Number(at) : null
     };
   }

@@ -1,19 +1,20 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { ErrorState, PageHeader, PageLayout, Section, Select, SettingRow, Skeleton, StickySaveBar, Switch, errorMessage, pushToast } from '@aelytud/kronos-ui';
+  import { ErrorState, PageHeader, PageLayout, Reveal, Section, Select, SettingRow, Skeleton, StickySaveBar, Switch, errorMessage, pushToast } from '@aelytud/kronos-ui';
   import { onMount } from 'svelte';
   import { personalApi } from '$lib/api/personal.js';
   import { systemApi } from '$lib/api/system.js';
-  import LanguageOrder from '$lib/components/LanguageOrder.svelte';
+  import LanguageChoice from '$lib/components/LanguageChoice.svelte';
   import SystemState from '$lib/components/SystemState.svelte';
+  import { languageName } from '$lib/format.js';
   import { Resource } from '$lib/state/resource.svelte.js';
   import { session } from '$lib/state/session.svelte.js';
-  import type { Instance, Preferences } from '$lib/types/system.js';
+  import type { Instance, OwnPreferences, Preferences } from '$lib/types/system.js';
 
-  const saved = new Resource<Preferences>();
+  const saved = new Resource<OwnPreferences>();
   const instance = new Resource<Instance>();
-  let draft = $state<Preferences | null>(null);
+  let draft = $state<OwnPreferences | null>(null);
   let saving = $state(false);
   let saveError = $state<string | null>(null);
 
@@ -36,8 +37,10 @@
     if (!draft) return;
     saving = true;
     saveError = null;
+    // The language of the account is only told, not saved.
+    const { accountLanguage: _, ...sent } = draft;
     try {
-      saved.data = await personalApi.savePreferences(draft);
+      saved.data = await personalApi.savePreferences(sent);
       discard();
       pushToast({ title: 'Settings saved', tone: 'success' });
     } catch (err) {
@@ -47,6 +50,11 @@
     }
   }
 
+  const SUBTITLES: { value: Preferences['subtitles']; label: string }[] = [
+    { value: 'off', label: 'Off' },
+    { value: 'foreign', label: 'For foreign audio' },
+    { value: 'always', label: 'Always' }
+  ];
   const HEIGHTS = [
     { value: '', label: 'No limit' },
     { value: '2160', label: 'Up to 2160p' },
@@ -82,21 +90,25 @@
     {:else}
       <Section title="Languages">
         <div class="box">
-          <LanguageOrder
+          <LanguageChoice
             label="Audio"
-            hint="The first language a film has is played."
+            hint="The first of these languages that a title has is played. Automatic follows your account."
+            automatic={{ value: 'auto', label: `Automatic, ${languageName(draft.accountLanguage)}` }}
             value={draft.audioLanguages}
             onchange={(v) => draft && (draft.audioLanguages = v)}
           />
-          <LanguageOrder
-            label="Subtitles"
-            hint="Shown when the audio is in none of your languages."
-            value={draft.subtitleLanguages}
-            onchange={(v) => draft && (draft.subtitleLanguages = v)}
-          />
-          <SettingRow title="Always show subtitles" description="Also when the audio is in one of your languages.">
-            <Switch label="Always show subtitles" hideLabel bind:checked={draft.subtitlesAlways} />
+          <SettingRow title="Subtitles" description={draft.subtitles === 'foreign' ? 'Shown when the audio is in none of your languages.' : draft.subtitles === 'off' ? 'Only forced ones are shown, for signs and foreign dialogue.' : 'Also when the audio is in one of your languages.'}>
+            <Select options={SUBTITLES} value={draft.subtitles} onchange={(v) => draft && (draft.subtitles = v as Preferences['subtitles'])} />
           </SettingRow>
+          <Reveal when={draft.subtitles !== 'off'}>
+            <LanguageChoice
+              label="Subtitle language"
+              hint="The first of these languages that a title has is shown."
+              automatic={{ value: '', label: 'Same as audio' }}
+              value={draft.subtitleLanguages}
+              onchange={(v) => draft && (draft.subtitleLanguages = v)}
+            />
+          </Reveal>
         </div>
       </Section>
       <Section title="Playback">

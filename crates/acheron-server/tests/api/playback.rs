@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use acheron_core::media::MediaKind;
 use acheron_core::playback::PlaybackInput;
-use axum::http::{Method, StatusCode, header};
+use axum::http::{HeaderValue, Method, StatusCode, header};
 use serde_json::{Value, json};
 
 use crate::support::{ANNA, As, BEN, TestApp, WATCH, request};
@@ -247,6 +247,23 @@ async fn preferences_reach_the_player() {
     assert_eq!(app.player.last().max_height, Some(720));
     open(&app, movie(&json!({ "maxHeight": 480 }))).await;
     assert_eq!(app.player.last().max_height, Some(480));
+}
+
+#[tokio::test]
+async fn without_a_choice_the_browser_names_the_language() {
+    let app = TestApp::new().await;
+    let own = app.get(ANNA, "/preferences").await.ok();
+    assert_eq!(own["audioLanguages"], json!(["auto"]));
+    assert_eq!(own["subtitles"], "off");
+    assert_eq!(own["accountLanguage"], "en");
+    let mut asked = request(ANNA, Method::GET, "/preferences", None);
+    let header = HeaderValue::from_static("de-DE,de;q=0.9,en;q=0.8");
+    asked.headers_mut().insert(header::ACCEPT_LANGUAGE, header);
+    assert_eq!(app.send(asked).await.ok()["accountLanguage"], "de");
+    let preferences = json!({ "audioLanguages": ["auto", "ja", "en"] });
+    app.put(ANNA, "/preferences", preferences).await.ok();
+    open(&app, movie(&json!({}))).await;
+    assert_eq!(app.player.last().preferred_languages, ["en", "ja"]);
 }
 
 #[tokio::test]

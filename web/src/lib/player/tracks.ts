@@ -9,12 +9,38 @@ type LanguageCode = (language: string | null) => string | null;
 export interface SubtitleWishes {
   audioLanguages: string[];
   subtitleLanguages: string[];
-  subtitlesAlways: boolean;
+  subtitles: 'off' | 'foreign' | 'always';
+}
+
+/** The languages with the one of the account filled in, and those of the subtitles never empty. */
+export function wishesOf(prefs: SubtitleWishes & { accountLanguage: string }): SubtitleWishes {
+  const real = (list: string[]): string[] => [...new Set(list.map((l) => (l === 'auto' ? prefs.accountLanguage : l)))];
+  const audio = real(prefs.audioLanguages);
+  const audioLanguages = audio.length > 0 ? audio : [prefs.accountLanguage];
+  return { audioLanguages, subtitleLanguages: prefs.subtitleLanguages.length > 0 ? real(prefs.subtitleLanguages) : audioLanguages, subtitles: prefs.subtitles };
+}
+
+/** Whole subtitles in the most wanted language there is. */
+export function wantedSubtitle(tracks: SubtitleTrack[], languages: string[], code: LanguageCode): SubtitleTrack | null {
+  for (const wanted of languages) {
+    const hit = tracks.find((t) => !t.forced && code(t.language) === wanted);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Tracks in the wanted languages first, the others in the order of the file. */
+export function wantedFirst<T extends { language: string | null }>(tracks: T[], languages: string[], code: LanguageCode): T[] {
+  const place = (t: T): number => {
+    const at = languages.indexOf(code(t.language) ?? '');
+    return at < 0 ? languages.length : at;
+  };
+  return [...tracks].sort((a, b) => place(a) - place(b));
 }
 
 /**
- * Subtitles to start with. Audio in a wanted language needs none, except forced ones (signs,
- * foreign dialogue) in that language.
+ * Subtitles to start with. Without whole ones there are still the forced ones (signs, foreign
+ * dialogue) in the language that is spoken.
  */
 export function initialSubtitle(
   tracks: SubtitleTrack[],
@@ -24,14 +50,10 @@ export function initialSubtitle(
 ): SubtitleTrack | null {
   const spoken = code(audio?.language ?? null);
   const understood = spoken === null || wishes.audioLanguages.includes(spoken);
-  if (understood && !wishes.subtitlesAlways) {
+  if (wishes.subtitles === 'off' || (wishes.subtitles === 'foreign' && understood)) {
     return tracks.find((t) => t.forced && spoken !== null && code(t.language) === spoken) ?? null;
   }
-  for (const wanted of wishes.subtitleLanguages) {
-    const hit = tracks.find((t) => !t.forced && code(t.language) === wanted);
-    if (hit) return hit;
-  }
-  return null;
+  return wantedSubtitle(tracks, wishes.subtitleLanguages, code);
 }
 
 function sameLanguage(a: string | null, b: string | null, code: LanguageCode): boolean {

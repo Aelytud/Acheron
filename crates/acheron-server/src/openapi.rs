@@ -158,8 +158,13 @@ const TYPES: &[(&str, &str)] = &[
     ("WatchlistEntry", "title: TitleSummary, addedAt: time"),
     (
         "Preferences",
-        "audioLanguages?: string[], subtitleLanguages?: string[], subtitlesAlways?: bool, \
+        "audioLanguages?: string[], subtitleLanguages?: string[], subtitles?: string, \
          autoplayNext?: bool, maxHeight?: int?",
+    ),
+    (
+        "OwnPreferences",
+        "audioLanguages: string[], subtitleLanguages: string[], subtitles: string, \
+         autoplayNext: bool, maxHeight: int?, accountLanguage: string",
     ),
     (
         "LibraryFile",

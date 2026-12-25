@@ -4,12 +4,12 @@ import { playbackApi } from '$lib/api/playback.js';
 import { languageCode } from '$lib/format.js';
 import type { MediaKind } from '$lib/types/media.js';
 import type { AudioTrack, PlaybackSession, StreamInfo, SubtitleTrack } from '$lib/types/playback.js';
-import type { Preferences } from '$lib/types/system.js';
+import type { OwnPreferences } from '$lib/types/system.js';
 import { clientCapabilities } from './capabilities.js';
 import { attach, type Attachment, type MediaFailure } from './media.js';
 import { Subtitles } from './subtitles.svelte.js';
 import { SessionSlot } from './slot.js';
-import { initialSubtitle, matchAudio, matchSubtitle } from './tracks.js';
+import { initialSubtitle, matchAudio, matchSubtitle, wishesOf } from './tracks.js';
 
 export interface PlayRequest {
   kind: MediaKind;
@@ -81,7 +81,7 @@ export class PlayerController {
 
   #video: HTMLVideoElement;
   #still: HTMLCanvasElement;
-  #prefs: Preferences | null;
+  #prefs: OwnPreferences | null;
   #attachment: Attachment | null = null;
   #slot = new SessionSlot(playbackApi);
   #turn = 0;
@@ -103,7 +103,7 @@ export class PlayerController {
   #frame = 0;
   #cleanup: (() => void)[] = [];
 
-  constructor(video: HTMLVideoElement, still: HTMLCanvasElement, request: PlayRequest, prefs: Preferences | null) {
+  constructor(video: HTMLVideoElement, still: HTMLCanvasElement, request: PlayRequest, prefs: OwnPreferences | null) {
     this.#video = video;
     this.#still = still;
     this.request = request;
@@ -413,7 +413,7 @@ export class PlayerController {
     }
     if (!this.#prefs) return;
     const audio = session.audioTracks.find((t) => t.index === session.audioIndex) ?? null;
-    this.#showSubtitle(initialSubtitle(session.subtitles, audio, this.#prefs, languageCode));
+    this.#showSubtitle(initialSubtitle(session.subtitles, audio, wishesOf(this.#prefs), languageCode));
   }
 
   #showSubtitle(track: SubtitleTrack | null): void {

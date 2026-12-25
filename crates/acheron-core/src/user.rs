@@ -56,22 +56,56 @@ pub struct Opinion {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct Preferences {
-    /// ISO 639-1 codes, most wanted first.
+    /// ISO 639-1 codes, most wanted first; [`ACCOUNT_LANGUAGE`] stands for that of the account.
     pub audio_languages: Vec<String>,
+    /// Empty = the same as for the audio.
     pub subtitle_languages: Vec<String>,
-    /// Show subtitles even if the audio is in a wanted language.
-    pub subtitles_always: bool,
+    pub subtitles: SubtitleMode,
     pub autoplay_next: bool,
     /// `None` = no limit.
     pub max_height: Option<u32>,
 }
 
+/// In a list of languages: whatever language the account has.
+pub const ACCOUNT_LANGUAGE: &str = "auto";
+
+/// When subtitles start by themselves. Forced ones (signs, foreign dialogue) always do.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SubtitleMode {
+    #[default]
+    Off,
+    /// The audio is in none of the wanted languages.
+    Foreign,
+    Always,
+}
+
+impl Preferences {
+    /// The wanted audio languages, with `account` where the person left it to the account.
+    pub fn audio_for(&self, account: &str) -> Vec<String> {
+        let mut wanted: Vec<String> = Vec::new();
+        for language in &self.audio_languages {
+            let language = match language.as_str() {
+                ACCOUNT_LANGUAGE => account,
+                code => code,
+            };
+            if !wanted.iter().any(|w| w == language) {
+                wanted.push(language.to_owned());
+            }
+        }
+        if wanted.is_empty() {
+            wanted.push(account.to_owned());
+        }
+        wanted
+    }
+}
+
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            audio_languages: vec!["de".into(), "en".into()],
-            subtitle_languages: vec!["de".into(), "en".into()],
-            subtitles_always: false,
+            audio_languages: vec![ACCOUNT_LANGUAGE.into()],
+            subtitle_languages: Vec::new(),
+            subtitles: SubtitleMode::Off,
             autoplay_next: true,
             max_height: None,
         }

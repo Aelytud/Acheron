@@ -25,7 +25,8 @@ use crate::hls::{self, Hls};
 use crate::look::Eye;
 use crate::probe::{self, Media};
 use crate::session::{self, External, Resources, Session, Source};
-use crate::{args, direct, frame, language, process, subtitles};
+use crate::{args, direct, frame, process, subtitles};
+use acheron_core::language;
 
 /// Opening ends before the default request timeout of the server (30 s), so that the user gets a
 /// reason instead of a timeout.

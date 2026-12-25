@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acheron-cli"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "acheron-core",
  "acheron-db",
@@ -26,7 +26,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-core"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-db"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "acheron-core",
  "anyhow",
@@ -65,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-library"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "acheron-core",
  "acheron-db",
@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-playback"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "acheron-core",
  "anyhow",
@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-server"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "acheron-core",
  "acheron-db",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "acheron-sources"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "acheron-core",
  "anyhow",
@@ -1917,8 +1917,8 @@ dependencies = [
 
 [[package]]
 name = "kronos-auth"
-version = "0.13.0"
-source = "git+https://github.com/Aelytud/KronosUI?tag=v0.13.0#5149b01443d3e9a151784bd4f514300bd2153567"
+version = "0.19.0"
+source = "git+https://github.com/Aelytud/KronosUI?tag=v0.19.0#91112144fe114cdb5182501ce76480ab6b61c526"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1950,8 +1950,8 @@ dependencies = [
 
 [[package]]
 name = "kronos-config"
-version = "0.13.0"
-source = "git+https://github.com/Aelytud/KronosUI?tag=v0.13.0#5149b01443d3e9a151784bd4f514300bd2153567"
+version = "0.19.0"
+source = "git+https://github.com/Aelytud/KronosUI?tag=v0.19.0#91112144fe114cdb5182501ce76480ab6b61c526"
 dependencies = [
  "figment",
  "schemars 1.2.3",
@@ -1962,8 +1962,8 @@ dependencies = [
 
 [[package]]
 name = "kronos-db"
-version = "0.13.0"
-source = "git+https://github.com/Aelytud/KronosUI?tag=v0.13.0#5149b01443d3e9a151784bd4f514300bd2153567"
+version = "0.19.0"
+source = "git+https://github.com/Aelytud/KronosUI?tag=v0.19.0#91112144fe114cdb5182501ce76480ab6b61c526"
 dependencies = [
  "anyhow",
  "kronos-config",
@@ -1976,8 +1976,8 @@ dependencies = [
 
 [[package]]
 name = "kronos-http"
-version = "0.13.0"
-source = "git+https://github.com/Aelytud/KronosUI?tag=v0.13.0#5149b01443d3e9a151784bd4f514300bd2153567"
+version = "0.19.0"
+source = "git+https://github.com/Aelytud/KronosUI?tag=v0.19.0#91112144fe114cdb5182501ce76480ab6b61c526"
 dependencies = [
  "anyhow",
  "axum",
@@ -2000,8 +2000,8 @@ dependencies = [
 
 [[package]]
 name = "kronos-rbac"
-version = "0.13.0"
-source = "git+https://github.com/Aelytud/KronosUI?tag=v0.13.0#5149b01443d3e9a151784bd4f514300bd2153567"
+version = "0.19.0"
+source = "git+https://github.com/Aelytud/KronosUI?tag=v0.19.0#91112144fe114cdb5182501ce76480ab6b61c526"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2019,8 +2019,8 @@ dependencies = [
 
 [[package]]
 name = "kronos-telemetry"
-version = "0.13.0"
-source = "git+https://github.com/Aelytud/KronosUI?tag=v0.13.0#5149b01443d3e9a151784bd4f514300bd2153567"
+version = "0.19.0"
+source = "git+https://github.com/Aelytud/KronosUI?tag=v0.19.0#91112144fe114cdb5182501ce76480ab6b61c526"
 dependencies = [
  "metrics-exporter-prometheus",
  "schemars 1.2.3",

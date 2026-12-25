@@ -264,10 +264,11 @@ pub fn endpoints() -> Vec<Endpoint> {
             history::remove,
         )
         .query("videoId?: string"),
-        Endpoint::get("/preferences", "Your preferences", preferences::get).returns("Preferences"),
+        Endpoint::get("/preferences", "Your preferences", preferences::get)
+            .returns("OwnPreferences"),
         Endpoint::put("/preferences", "Save your preferences", preferences::save)
             .body("Preferences")
-            .returns("Preferences"),
+            .returns("OwnPreferences"),
         Endpoint::get("/library/files", "Files of the library", library::files)
             .needs(LIBRARY_READ)
             .query("state?: FileState")

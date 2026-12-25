@@ -11,7 +11,7 @@ use acheron_core::media::{
     TitleImage, TitleSummary,
 };
 use acheron_core::ports::Store;
-use acheron_core::user::{ApiToken, Opinion, Preferences, Progress};
+use acheron_core::user::{ApiToken, Opinion, Preferences, Progress, SubtitleMode};
 use acheron_core::{CoreError, CoreResult};
 use acheron_db::{MIGRATIONS, MemoryStore, PostgresRbacStore, PostgresStore};
 use chrono::{DateTime, Duration, TimeZone, Utc};
@@ -378,7 +378,7 @@ async fn preferences(store: &dyn Store) {
     let mut prefs = Preferences {
         audio_languages: vec!["ja".into()],
         subtitle_languages: Vec::new(),
-        subtitles_always: true,
+        subtitles: SubtitleMode::Always,
         autoplay_next: false,
         max_height: Some(720),
     };

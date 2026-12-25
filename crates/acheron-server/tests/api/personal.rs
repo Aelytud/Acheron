@@ -33,9 +33,16 @@ async fn preferences_are_checked_and_personal() {
     let defaults = app.get(ANNA, "/preferences").await.ok();
     assert_eq!(defaults["autoplayNext"], true);
     let mut wanted = defaults.clone();
+    let own = |mut p: Value| {
+        p.as_object_mut().unwrap().remove("accountLanguage");
+        p
+    };
     wanted["autoplayNext"] = json!(false);
     wanted["maxHeight"] = json!(1080);
-    let saved = app.put(ANNA, "/preferences", wanted.clone()).await.ok();
+    let saved = app
+        .put(ANNA, "/preferences", own(wanted.clone()))
+        .await
+        .ok();
     assert_eq!(saved, wanted);
     assert_eq!(app.get(ANNA, "/preferences").await.ok(), wanted);
     assert_eq!(app.get(BEN, "/preferences").await.ok(), defaults);

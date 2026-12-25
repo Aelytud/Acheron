@@ -2,11 +2,11 @@
   import { Button, Icon, registerHotkey, reducedMotion } from '@aelytud/kronos-ui';
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { clock, episodeLine, languageName } from '$lib/format.js';
+  import { clock, episodeLine, languageCode, languageName } from '$lib/format.js';
   import { ORIGINAL_HEIGHT, PlayerController, SOURCE_PROBLEMS, type PlayRequest } from '$lib/player/controller.svelte.js';
-  import { COUNTDOWN_SECS, nextOfferAt, skippableIntro } from '$lib/player/tracks.js';
+  import { COUNTDOWN_SECS, nextOfferAt, skippableIntro, wantedFirst, wantedSubtitle, wishesOf } from '$lib/player/tracks.js';
   import type { Episode } from '$lib/types/media.js';
-  import type { Preferences } from '$lib/types/system.js';
+  import type { OwnPreferences } from '$lib/types/system.js';
   import type { AudioTrack, StreamInfo, SubtitleTrack } from '$lib/types/playback.js';
   import SourceList from '../SourceList.svelte';
   import ChoiceList from './ChoiceList.svelte';
@@ -19,7 +19,7 @@
     /** Known before the server answers. */
     name: string;
     background: string | null;
-    prefs: Preferences | null;
+    prefs: OwnPreferences | null;
     onback: () => void;
     /** Another episode or source was chosen in the player. */
     onchange: (request: PlayRequest) => void;
@@ -284,6 +284,10 @@
 
   /* ---------- tracks and quality ---------- */
 
+  const wishes = $derived(prefs ? wishesOf(prefs) : { audioLanguages: [], subtitleLanguages: [], subtitles: 'off' as const });
+  const audioTracks = $derived(wantedFirst(session?.audioTracks ?? [], wishes.audioLanguages, languageCode));
+  const subtitleTracks = $derived(wantedFirst(session?.subtitles ?? [], wishes.subtitleLanguages, languageCode));
+
   let lastSubtitle: SubtitleTrack | null = null;
   function toggleSubtitles(): void {
     const on = player?.subtitles.track ?? null;
@@ -291,13 +295,13 @@
       lastSubtitle = on;
       player?.setSubtitle(null);
     } else {
-      const track = session?.subtitles.find((t) => t.label === lastSubtitle?.label) ?? session?.subtitles.find((t) => !t.forced) ?? session?.subtitles[0];
+      const track = session?.subtitles.find((t) => t.label === lastSubtitle?.label) ?? wantedSubtitle(session?.subtitles ?? [], wishes.subtitleLanguages, languageCode) ?? session?.subtitles.find((t) => !t.forced) ?? session?.subtitles[0];
       if (track) player?.setSubtitle(track);
     }
   }
 
-  const CHANNELS: Record<number, string> = { 1: 'Mono', 2: 'Stereo', 6: '5.1', 8: '7.1' };
-  const audioHint = (t: AudioTrack): string => [t.codec.toUpperCase(), CHANNELS[t.channels] ?? `${t.channels} channels`].join(' ');
+  /** The channels are part of the label. */
+  const audioHint = (t: AudioTrack): string => t.codec.toUpperCase();
   const trackName = (label: string, language: string | null): string => label || languageName(language);
 
   const heights = $derived([2160, 1440, 1080, 720, 480].filter((h) => h < (session?.stream.resolution ? parseInt(session.stream.resolution) : (session?.height ?? 0))));
@@ -472,7 +476,7 @@
             {#if session.audioTracks.length > 0}
               <ChoiceList
                 title="Audio"
-                items={session.audioTracks.map((t) => ({ key: String(t.index), label: trackName(t.label, t.language), hint: audioHint(t) }))}
+                items={audioTracks.map((t) => ({ key: String(t.index), label: trackName(t.label, t.language), hint: audioHint(t) }))}
                 value={String(session.audioIndex)}
                 onpick={(key) => { panel = null; player?.setAudio(Number(key)); }}
               />
@@ -482,7 +486,7 @@
                 title="Subtitles"
                 items={[
                   { key: 'off', label: 'Off' },
-                  ...session.subtitles.map((t) => ({ key: String(t.id), label: trackName(t.label, t.language), hint: t.forced ? 'Forced' : undefined }))
+                  ...subtitleTracks.map((t) => ({ key: String(t.id), label: trackName(t.label, t.language), hint: t.forced ? 'Signs only' : undefined }))
                 ]}
                 value={player.subtitles.track ? String(player.subtitles.track.id) : 'off'}
                 onpick={(key) => { panel = null; player?.setSubtitle(session.subtitles.find((t) => String(t.id) === key) ?? null); }}

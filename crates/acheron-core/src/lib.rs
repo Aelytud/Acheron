@@ -7,6 +7,7 @@
 
 pub mod access;
 pub mod config;
+pub mod language;
 pub mod media;
 pub mod playback;
 pub mod ports;

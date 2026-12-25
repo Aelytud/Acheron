@@ -11,7 +11,6 @@ mod faces;
 mod fmp4;
 mod frame;
 mod hls;
-mod language;
 mod look;
 mod player;
 mod probe;

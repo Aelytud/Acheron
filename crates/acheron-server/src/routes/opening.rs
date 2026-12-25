@@ -16,7 +16,7 @@ use tokio::time::Instant;
 use crate::access::Viewer;
 use crate::domain::library;
 use crate::domain::progress::{following_episode, resume_position};
-use crate::domain::sources::rank;
+use crate::domain::sources::{Before, language_place, rank};
 use crate::error::{AppResult, no_streams, open_failed, stream_expired};
 use crate::sessions::{Playing, PlayingTitle};
 use crate::state::AppState;
@@ -90,6 +90,7 @@ struct Opening<'a> {
     viewer: &'a Viewer,
     body: &'a OpenPlayback,
     preferences: Preferences,
+    languages: Vec<String>,
     start_secs: f64,
     deadline: Instant,
 }
@@ -111,7 +112,7 @@ impl Opening<'_> {
             capabilities: self.body.capabilities.clone(),
             start_secs: self.start_secs,
             audio_index: self.body.audio_index,
-            preferred_languages: self.preferences.audio_languages.clone(),
+            preferred_languages: self.languages.clone(),
             max_height: self.body.max_height.or(self.preferences.max_height),
         };
         tokio::time::timeout_at(until, self.state.player.open(request))
@@ -182,10 +183,11 @@ impl Opening<'_> {
     async fn automatic(
         &self,
         files: Vec<LibraryFile>,
-        binge_group: Option<&str>,
+        before: Before<'_>,
     ) -> AppResult<(SessionInfo, Source)> {
         let mut failure = None;
-        let owned: Vec<_> = files.into_iter().map(Source::file).collect();
+        let mut owned: Vec<_> = files.into_iter().map(Source::file).collect();
+        owned.sort_by_cached_key(|s| language_place(&s.info.languages, &self.languages));
         if let Some(opened) = self.first(owned, &mut failure).await {
             return Ok(opened);
         }
@@ -211,7 +213,7 @@ impl Opening<'_> {
                 (Err(err), None) => return Err(err.into()),
             };
             let mut sources = Vec::new();
-            for stream in rank(list.streams, binge_group)
+            for stream in rank(list.streams, before, &self.languages)
                 .into_iter()
                 .take(REMOTE_ATTEMPTS)
             {
@@ -250,11 +252,13 @@ pub async fn open(
     let episodes = detail.as_ref().map_or(&[][..], |d| &d.episodes);
 
     let earlier = progress.iter().find(|p| p.video_id == body.video_id);
+    let preferences = preferences?;
     let opening = Opening {
         state,
         viewer,
         body,
-        preferences: preferences?,
+        languages: preferences.audio_for(&viewer.language()),
+        preferences,
         start_secs: body.start_secs.unwrap_or_else(|| resume_position(earlier)),
         deadline,
     };
@@ -262,11 +266,11 @@ pub async fn open(
         opening.explicit(id, files).await?
     } else {
         let files = library::files_of_video(&files, &body.video_id, episodes);
-        let group = body
+        let before = body
             .binge_group
             .as_deref()
-            .or_else(|| last_binge_group(&progress));
-        opening.automatic(files, group).await?
+            .map_or_else(|| Before::Earlier(last_binge_group(&progress)), Before::Now);
+        opening.automatic(files, before).await?
     };
 
     let playing = Arc::new(Playing {

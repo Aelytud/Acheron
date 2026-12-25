@@ -73,7 +73,7 @@
 <svelte:document onvisibilitychange={() => (hidden = document.hidden)} />
 
 <section
-  class={{ 'is-running': running }}
+  class={['banner', { 'is-running': running }]}
   style:--turn="{TURN_MS}ms"
   aria-label="Popular now"
   aria-roledescription="carousel"
@@ -123,6 +123,7 @@
 <style>
   section {
     position: relative;
+    isolation: isolate;
     touch-action: pan-y;
   }
   .stack {
@@ -227,8 +228,9 @@
   }
   @media (max-width: 720px) {
     .turn {
-      right: calc(var(--s-gutter) - var(--space-1));
-      bottom: 0;
+      position: static;
+      justify-content: center;
+      margin-top: var(--space-2);
     }
     .turn > :global(.u-btn) {
       display: none;

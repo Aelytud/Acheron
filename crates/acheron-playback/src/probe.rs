@@ -10,7 +10,8 @@ use acheron_core::{CoreError, CoreResult};
 use serde::Deserialize;
 use tokio::io::AsyncReadExt;
 
-use crate::{args, language, process};
+use crate::{args, process};
+use acheron_core::language;
 
 /// More than any real file needs; protects the memory from a hostile one.
 const MAX_OUTPUT: u64 = 16 * 1024 * 1024;
@@ -211,6 +212,14 @@ fn tag(tags: &HashMap<String, String>, name: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
+/// Many files name their chapters by when they begin, `00:12:30.000`: that is no name.
+fn is_time(title: &str) -> bool {
+    title.contains(':')
+        && title
+            .chars()
+            .all(|c| c.is_ascii_digit() || ":.,; ".contains(c))
+}
+
 fn seconds(value: Option<&String>) -> Option<f64> {
     value
         .and_then(|v| v.parse::<f64>().ok())
@@ -305,7 +314,7 @@ fn parse(json: &[u8], input: &PlaybackInput) -> CoreResult<Media> {
         .iter()
         .filter_map(|c| {
             Some(Chapter {
-                title: tag(&c.tags, "title"),
+                title: tag(&c.tags, "title").filter(|t| !is_time(t)),
                 start_secs: seconds(c.start_time.as_ref())?,
                 end_secs: seconds(c.end_time.as_ref())?,
             })
@@ -431,7 +440,8 @@ mod tests {
             {"index":8,"codec_type":"subtitle","codec_name":"ass","tags":{"language":"jpn","title":"Full"}},
             {"index":9,"codec_type":"subtitle","codec_name":"subrip"}
           ],
-          "chapters": [{"start_time":"0.0","end_time":"90.5","tags":{"title":"Intro"}}],
+          "chapters": [{"start_time":"0.0","end_time":"90.5","tags":{"title":"Intro"}},
+                       {"start_time":"90.5","end_time":"99.0","tags":{"title":"00:01:30.500"}}],
           "format": {"format_name":"matroska,webm","duration":"5400.25"}
         }"#;
         let media = parse(json, &file("/m/a.mkv")).unwrap();
@@ -454,6 +464,7 @@ mod tests {
             ]
         );
         assert_eq!(media.chapters[0].title.as_deref(), Some("Intro"));
+        assert_eq!(media.chapters[1].title, None);
         assert_eq!(media.facts().audio_languages, ["de", "en"]);
         assert_eq!(media.facts().duration_secs, Some(5400.25));
     }

@@ -90,7 +90,7 @@ let progress: Entry[] = [
   entry('movie', 'tt1160419', 'tt1160419', CLIP_SECS, true, 20 * DAY)
 ];
 let watchlist = [byName('movie', 'Klaus'), byName('series', 'Slow Horses'), byName('movie', 'Project Hail Mary'), byName('series', 'Silo'), byName('movie', "It's a Wonderful Life")].map((title, i) => ({ title, addedAt: iso(i * DAY) }));
-let preferences = { audioLanguages: ['de', 'en'], subtitleLanguages: ['de', 'en'], subtitlesAlways: false, autoplayNext: true, maxHeight: null as number | null };
+let preferences = { audioLanguages: ['auto'], subtitleLanguages: [] as string[], subtitles: 'off', accountLanguage: 'de', autoplayNext: true, maxHeight: null as number | null };
 
 /** Time of hiding by title. */
 const hidden = new Map<string, string>();
@@ -367,7 +367,7 @@ r.delete('/api/v1/history/:id', ({ params, query }) => {
   progress = progress.filter((p) => p.titleId !== params.id || (video !== null && p.videoId !== video));
 });
 r.get('/api/v1/preferences', () => preferences);
-r.put('/api/v1/preferences', ({ body }) => (preferences = body));
+r.put('/api/v1/preferences', ({ body }) => (preferences = { ...body, accountLanguage: 'de' }));
 
 r.get('/api/v1/library/files', () => ({ items: mood === 'empty' ? [] : LIBRARY }));
 r.put('/api/v1/library/files/:id/match', ({ params, body }) => {

@@ -1,6 +1,6 @@
 import type { HistoryPage, MediaKind, WatchlistEntry } from '$lib/types/media.js';
 import type { ImportVideo } from '$lib/import/types.js';
-import type { Preferences } from '$lib/types/system.js';
+import type { OwnPreferences, Preferences } from '$lib/types/system.js';
 import { api, titlePath } from './client.js';
 
 const watchlistPath = (kind: MediaKind, id: string): string => `/watchlist/${kind}/${encodeURIComponent(id)}`;
@@ -24,6 +24,6 @@ export const personalApi = {
   setOpinion: (kind: MediaKind, id: string, liked: boolean | null) =>
     api.put<void>(`${titlePath(kind, id)}/opinion`, { liked }),
 
-  preferences: () => api.get<Preferences>('/preferences'),
-  savePreferences: (prefs: Preferences) => api.put<Preferences>('/preferences', prefs)
+  preferences: () => api.get<OwnPreferences>('/preferences'),
+  savePreferences: (prefs: Preferences) => api.put<OwnPreferences>('/preferences', prefs)
 };

@@ -13,12 +13,18 @@ export interface SystemStatus {
   playback: { active: number; maxSessions: number; maxTranscodes: number };
 }
 
+/** With what `auto` stands for. */
+export interface OwnPreferences extends Preferences {
+  accountLanguage: string;
+}
+
 export interface Preferences {
-  /** ISO 639-1 codes, most wanted first. */
+  /** ISO 639-1 codes, most wanted first; `auto` is the language of the account. */
   audioLanguages: string[];
+  /** Empty = the same as for the audio. */
   subtitleLanguages: string[];
-  /** Show subtitles even if the audio is in a wanted language. */
-  subtitlesAlways: boolean;
+  /** When subtitles start by themselves: never, if the audio is in none of the languages, always. */
+  subtitles: 'off' | 'foreign' | 'always';
   autoplayNext: boolean;
   /** null = no limit. */
   maxHeight: number | null;
