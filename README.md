@@ -71,5 +71,5 @@ Helm chart `oci://ghcr.io/aelytud/charts/acheron`; images `ghcr.io/aelytud/acher
 
 ## License
 
-Apache-2.0. The server image also contains ffmpeg and ffprobe as separate programs under the GPL
+[PolyForm Noncommercial 1.0.0](LICENSE): free to use, not for commercial purposes. The server image also contains ffmpeg and ffprobe as separate programs under the GPL
 (build: [wader/static-ffmpeg](https://github.com/wader/static-ffmpeg)).
