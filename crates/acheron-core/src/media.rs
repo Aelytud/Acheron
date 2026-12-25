@@ -100,7 +100,7 @@ impl ImageSlot {
 }
 
 /// Raised when the search for pictures in videos gets better.
-pub const PICTURE_REVISION: i16 = 2;
+pub const PICTURE_REVISION: i16 = 3;
 
 /// The point of a picture that stays visible when it is cut to another shape, in percent from the
 /// left and from the top.

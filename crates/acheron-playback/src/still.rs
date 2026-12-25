@@ -109,6 +109,24 @@ impl Still {
         })
     }
 
+    /// The canvas with the bars that only this picture has: a video put together from others can
+    /// change its frame from scene to scene.
+    pub fn own_canvas(&self, canvas: &Canvas) -> Canvas {
+        let inner = self.without_bars(canvas);
+        let (left, right, top, bottom) = common_bars(inner.bars().into_iter());
+        let (width, height) = (
+            1.0 - canvas.left - canvas.right,
+            1.0 - canvas.top - canvas.bottom,
+        );
+        Canvas {
+            left: canvas.left + left * width,
+            right: canvas.right + right * width,
+            top: canvas.top + top * height,
+            bottom: canvas.bottom + bottom * height,
+            ..canvas.clone()
+        }
+    }
+
     /// The part between the bars.
     pub fn without_bars(&self, canvas: &Canvas) -> Self {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -339,6 +357,20 @@ mod tests {
         assert_eq!(inner.rgb.len(), inner.width * inner.height * 3);
         assert!(inner.width < 242 && inner.width > 230);
         assert_eq!(inner.bars().map(|b| (b.left, b.right)), Some((0.0, 0.0)));
+    }
+
+    #[test]
+    fn a_picture_can_have_bars_of_its_own() {
+        let none = Canvas::default();
+        let framed = still(16, 16, 9, 9).own_canvas(&none);
+        assert!((framed.left - 0.05).abs() < 0.02 && (framed.right - 0.05).abs() < 0.02);
+        assert!((framed.top - 0.05).abs() < 0.02 && (framed.bottom - 0.05).abs() < 0.02);
+        assert_eq!(still(0, 0, 0, 0).own_canvas(&none), none);
+        // One dark side is part of the scene.
+        assert_eq!(still(60, 0, 0, 0).own_canvas(&none), none);
+        // Those of the whole file count once.
+        let whole = still(40, 40, 0, 0).own_canvas(&none);
+        assert_eq!(still(40, 40, 0, 0).own_canvas(&whole), whole);
     }
 
     #[test]

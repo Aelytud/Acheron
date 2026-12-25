@@ -60,6 +60,14 @@
     color: var(--ink);
     isolation: isolate;
   }
+  /* The drawing behind the page begins below the picture; its dots would show through the soft edges. */
+  .backdrop:not(.is-plain)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: linear-gradient(to top, transparent, var(--bg-000) 22%);
+  }
   .is-low {
     min-height: var(--banner-h);
   }

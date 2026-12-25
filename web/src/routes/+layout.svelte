@@ -50,7 +50,7 @@
 {#if bare}
   {@render children()}
 {:else}
-  <div class="mist" aria-hidden="true"><AsciiLayer variant="mist" cell={13} strength={0.16} speed={0.7} interactive={false} /></div>
+  <div class="mist" aria-hidden="true"><AsciiLayer variant="mist" cell={13} strength={0.16} speed={0.7} interactive={false} drift /></div>
   <a class="u-skip" href="#content">Skip to content</a>
   <TopBar onshortcuts={() => (shortcuts = true)} />
   <main id="content" class="u-main-row ac-page" data-nav-main>
@@ -62,7 +62,7 @@
 <ToastViewport />
 
 <style>
-  /* Behind everything and still while the page scrolls. */
+  /* Behind everything; moves slower than the page. */
   .mist {
     position: fixed;
     inset: var(--top-height) 0 0;

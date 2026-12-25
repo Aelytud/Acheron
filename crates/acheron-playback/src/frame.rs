@@ -30,6 +30,21 @@ fn cut_bars(canvas: &Canvas) -> Option<String> {
     })
 }
 
+/// The same point, counted from the edges of a smaller part.
+fn inside(focus: Focus, from: &Canvas, to: &Canvas) -> Focus {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let moved = |at: u8, (a, b): (f64, f64), (c, d): (f64, f64)| {
+        let place = a + f64::from(at) / 100.0 * (1.0 - a - b);
+        ((place - c) / (1.0 - c - d) * 100.0)
+            .round()
+            .clamp(0.0, 100.0) as u8
+    };
+    Focus {
+        x: moved(focus.x, (from.left, from.right), (to.left, to.right)),
+        y: moved(focus.y, (from.top, from.bottom), (to.top, to.bottom)),
+    }
+}
+
 /// A picture taken upright stands in front of a blurred copy that fills the width.
 const WIDE: &str = "scale=w='min(1920,iw)':h=-2";
 const UPRIGHT: &str = "split[a][b];\
@@ -75,10 +90,13 @@ pub async fn frame(
     can_tonemap: bool,
 ) -> CoreResult<Frame> {
     let place = (shot.at_secs, shot.keyframe);
-    let still = small(ffmpeg, input, shot.at_secs, shot.keyframe)
-        .await?
-        .without_bars(canvas);
-    let focus = shot.focus.unwrap_or_else(|| still.judge().focus);
+    let still = small(ffmpeg, input, shot.at_secs, shot.keyframe).await?;
+    let whole = canvas;
+    let canvas = &still.own_canvas(whole);
+    let still = still.without_bars(canvas);
+    let focus = shot
+        .focus
+        .map_or_else(|| still.judge().focus, |focus| inside(focus, whole, canvas));
     let is_upright = still.height > still.width;
 
     let mut chain = Vec::new();
