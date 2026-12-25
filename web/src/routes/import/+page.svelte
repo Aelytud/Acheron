@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Checkbox, EmptyState, FileDrop, Icon, Input, Segmented, Select, errorMessage } from '@aelytud/kronos-ui';
+  import { Button, Checkbox, EmptyState, FileDrop, Icon, Input, Segmented, Select, errorMessage, Swap, reveal } from '@aelytud/kronos-ui';
   import { browseApi } from '$lib/api/browse.js';
   import { personalApi } from '$lib/api/personal.js';
   import Artwork from '$lib/components/Artwork.svelte';
@@ -201,6 +201,7 @@
 
   {#if step === 'choose'}
     <div class="source"><Segmented items={[{ value: 'stremio', label: 'Stremio' }, { value: 'netflix', label: 'Netflix' }]} value={source} onchange={(v) => { restart(); isLinking = false; source = v; }} /></div>
+    <Swap key={`${source} ${link !== null} ${profiles.length > 1}`}>
     {#if source === 'stremio'}
       <section>
         <p>Takes over your library, where you stopped, and which films and episodes you have seen. You confirm it on the page of Stremio, so your password stays there.</p>
@@ -231,7 +232,8 @@
         <p class="quiet">Netflix tells only names and days, not where you stopped. Titles are found by name, so some need your help.</p>
       </section>
     {/if}
-    {#if problem}<p class="is-bad" role="alert">{problem}</p>{/if}
+    </Swap>
+    {#if problem}<p class="is-bad" role="alert" transition:reveal>{problem}</p>{/if}
   {:else if step === 'looking' || step === 'saving'}
     <section>
       <p role="status">{step === 'looking' ? 'Looking for your titles' : 'Taking over'}: {done} of {total}</p>
@@ -261,10 +263,10 @@
               {@render entry(row)}
               <Button size="sm" onclick={() => ask(row)}>{asking === row.key ? 'Close' : 'Find it'}</Button>
               {#if asking === row.key}
-                <form onsubmit={(e) => void find(e, row)}>
+                <form transition:reveal onsubmit={(e) => void find(e, row)}>
                   <Input aria-label="Name" bind:value={query} placeholder="Its English name" /><Button type="submit" loading={isAsking}>Search</Button>
                   {#if answers}
-                    <div class="answers">
+                    <div class="answers" transition:reveal>
                       {#each answers as hit (hit.id)}
                         <button type="button" onclick={() => void take(row, hit)}><span class="poster"><Artwork src={hit.poster} title="" /></span><span class="text"><strong>{hit.name}</strong><span>{hit.year ?? ''}</span></span><Icon name="plus" size={16} /></button>
                       {:else}<p class="quiet">Nothing found with that name.</p>{/each}
