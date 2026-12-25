@@ -6,7 +6,6 @@
   import { onMount, type Snippet } from 'svelte';
   import TabBar from '$lib/components/TabBar.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
-  import { river } from '$lib/river.js';
   import { session } from '$lib/state/session.svelte.js';
 
   /*
@@ -51,7 +50,7 @@
 {#if bare}
   {@render children()}
 {:else}
-  <div class="river" aria-hidden="true"><AsciiLayer variant={river} cell={12} strength={0.2} speed={0.6} /></div>
+  <div class="mist" aria-hidden="true"><AsciiLayer variant="mist" cell={13} strength={0.16} speed={0.7} interactive={false} /></div>
   <a class="u-skip" href="#content">Skip to content</a>
   <TopBar onshortcuts={() => (shortcuts = true)} />
   <main id="content" class="u-main-row ac-page" data-nav-main>
@@ -64,7 +63,7 @@
 
 <style>
   /* Behind everything and still while the page scrolls. */
-  .river {
+  .mist {
     position: fixed;
     inset: var(--top-height) 0 0;
     pointer-events: none;

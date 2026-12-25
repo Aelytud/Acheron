@@ -109,6 +109,12 @@ const TYPES: &[(&str, &str)] = &[
     ),
     ("Watched", "videoIds: string[], watched: bool"),
     (
+        "ImportVideo",
+        "videoId: string, positionSecs?: number, durationSecs?: number, watched?: bool, at: time",
+    ),
+    ("ImportTitle", "watchlist?: bool, videos?: ImportVideo[]"),
+    ("Imported", "saved: int, kept: int, unknown: int"),
+    (
         "ClientCapabilities",
         "videoCodecs?: string[], audioCodecs?: string[], hdr?: bool, maxHeight?: int?",
     ),

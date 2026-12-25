@@ -16,6 +16,7 @@ media the same way.
 - Playback in the browser: files are passed on unchanged where possible, otherwise repackaged or
   converted with ffmpeg. Audio tracks, subtitles, chapters, next episode.
 - Progress, history, watchlist and preferences per person.
+- Import of a Stremio library (places, watched films and episodes) and of the Netflix viewing activity.
 - Sign-in with Authentik (OIDC or proxy outpost) or local accounts, access groups, API tokens.
 
 ## Architecture

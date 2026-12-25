@@ -57,7 +57,7 @@ impl PlaybackSession {
     }
 }
 
-fn check_secs(field: &str, secs: f64) -> ApiResult<()> {
+pub(super) fn check_secs(field: &str, secs: f64) -> ApiResult<()> {
     if secs.is_finite() && (0.0..=MAX_SECS).contains(&secs) {
         return Ok(());
     }

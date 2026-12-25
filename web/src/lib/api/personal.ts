@@ -1,4 +1,5 @@
 import type { HistoryPage, MediaKind, WatchlistEntry } from '$lib/types/media.js';
+import type { ImportVideo } from '$lib/import/types.js';
 import type { Preferences } from '$lib/types/system.js';
 import { api, titlePath } from './client.js';
 
@@ -17,6 +18,8 @@ export const personalApi = {
   hideFromContinue: (titleId: string) => api.delete(`/home/continue/${encodeURIComponent(titleId)}`),
   setWatched: (kind: MediaKind, id: string, videoIds: string[], watched: boolean) =>
     api.put<void>(`${titlePath(kind, id)}/watched`, { videoIds, watched }),
+  importTitle: (kind: MediaKind, id: string, body: { watchlist: boolean; videos: ImportVideo[] }) =>
+    api.put<{ saved: number; kept: number; unknown: number }>(`${titlePath(kind, id)}/import`, body),
   /** null takes it back. */
   setOpinion: (kind: MediaKind, id: string, liked: boolean | null) =>
     api.put<void>(`${titlePath(kind, id)}/opinion`, { liked }),

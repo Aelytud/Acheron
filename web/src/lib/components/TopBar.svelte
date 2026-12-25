@@ -24,6 +24,7 @@
     { label: 'History', onSelect: to('/history') },
     // The phone's tab bar has no room for it.
     ...(session.can('library.read') ? [{ label: 'Library', onSelect: to('/library') }] : []),
+    { label: 'Import', onSelect: to('/import') },
     { label: 'Settings', onSelect: to('/settings') },
     ...(session.canViewAccess ? [{ label: 'Access & groups', onSelect: to('/access') }] : []),
     { label: 'API tokens', onSelect: to('/tokens') },

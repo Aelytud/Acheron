@@ -142,3 +142,53 @@ async fn saved_lists_hide_library_videos_from_people_without_the_library() {
     let home = app.get(without, "/home").await.ok().to_string();
     assert!(!home.contains(&id));
 }
+
+#[tokio::test]
+async fn progress_of_another_app_is_taken_over() {
+    let app = TestApp::new().await;
+    let path = "/titles/series/tt2/import";
+    let body = json!({ "watchlist": true, "videos": [
+        { "videoId": "tt2:1:2", "positionSecs": 600, "durationSecs": 2400, "at": "2025-03-02T20:00:00Z" },
+        { "videoId": "tt2:1:1", "watched": true, "at": "2025-03-01T20:00:00Z" },
+        { "videoId": "tt2:9:9", "watched": true, "at": "2025-03-01T20:00:00Z" },
+    ] });
+    let reply = app.put(ANNA, path, body.clone()).await.ok();
+    assert_eq!(reply, json!({ "saved": 2, "kept": 0, "unknown": 1 }));
+
+    let history = app.get(ANNA, "/history").await.ok();
+    assert_eq!(history["items"][0]["videoId"], "tt2:1:2");
+    assert_eq!(history["items"][0]["positionSecs"], 600.0);
+    assert_eq!(history["items"][0]["watched"], false);
+    assert_eq!(history["items"][1]["videoId"], "tt2:1:1");
+    assert_eq!(history["items"][1]["watched"], true);
+    let list = app.get(ANNA, "/watchlist").await.ok();
+    assert_eq!(list["items"][0]["title"]["id"], "tt2");
+    assert_eq!(app.get(BEN, "/history").await.ok()["items"], json!([]));
+
+    // What was watched here in the meantime stays.
+    let watched = json!({ "videoIds": ["tt2:1:2"], "watched": true });
+    app.put(ANNA, "/titles/series/tt2/watched", watched)
+        .await
+        .ok();
+    let again = app.put(ANNA, path, body).await.ok();
+    assert_eq!(again["kept"], 1);
+    let history = app.get(ANNA, "/history").await.ok();
+    assert_eq!(history["items"][0]["videoId"], "tt2:1:2");
+    assert_eq!(history["items"][0]["watched"], true);
+}
+
+#[tokio::test]
+async fn an_import_is_checked() {
+    let app = TestApp::new().await;
+    let film = "/titles/movie/tt1/import";
+    let far = json!({ "videos": [{ "videoId": "tt1", "positionSecs": 95, "durationSecs": 100, "at": "2999-01-01T00:00:00Z" }] });
+    assert_eq!(app.put(ANNA, film, far).await.ok()["saved"], 1);
+    let entry = app.get(ANNA, "/history").await.ok()["items"][0].clone();
+    assert_eq!(entry["watched"], true);
+    assert!(entry["updatedAt"].as_str().unwrap() < "2999");
+
+    let below = json!({ "videos": [{ "videoId": "tt1", "positionSecs": -1, "at": "2025-01-01T00:00:00Z" }] });
+    assert_eq!(app.put(ANNA, film, below).await.code(), "validation_failed");
+    let unknown = app.put(ANNA, "/titles/movie/tt9/import", json!({})).await;
+    assert_eq!(unknown.code(), "not_found");
+}

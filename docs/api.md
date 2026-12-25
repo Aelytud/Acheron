@@ -33,6 +33,7 @@ Permission: `media.watch` for everything, plus the one named in the table.
 | DELETE `/watchlist/{kind}/{id}` | | 204 |
 | GET `/history?limit=&cursor=` | | `{ items: Progress[], nextCursor }` |
 | PUT `/titles/{kind}/{id}/watched` | | body `{ videoIds: string[], watched: bool }`, 204 |
+| PUT `/titles/{kind}/{id}/import` | | body `{ watchlist?: bool, videos?: ImportVideo[] }`, `{ saved, kept, unknown }`; progress of another app, what is newer here stays |
 | DELETE `/history/{titleId}?videoId=` | | 204 |
 | GET, PUT `/preferences` | | `Preferences` |
 | GET `/library/files?state=all,matched,unmatched` | `library.read` | `{ items: LibraryFile[] }` |

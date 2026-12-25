@@ -5,6 +5,7 @@ mod catalogs;
 mod extras;
 mod history;
 mod home;
+mod imports;
 mod library;
 mod opening;
 mod playback;
@@ -194,6 +195,13 @@ pub fn endpoints() -> Vec<Endpoint> {
             titles::set_watched,
         )
         .body("Watched"),
+        Endpoint::put(
+            "/titles/{kind}/{id}/import",
+            "Take over progress from another app; what is newer here stays",
+            imports::title,
+        )
+        .body("ImportTitle")
+        .returns("Imported"),
         Endpoint::put(
             "/titles/{kind}/{id}/opinion",
             "Say whether you like a title, for the recommendations",

@@ -26,8 +26,8 @@ use crate::state::AppState;
 use crate::titles::{LoadedTitle, check_id, files, is_local, load};
 
 /// Enough for the longest running series.
-const MAX_VIDEOS: usize = 2000;
-const PARALLEL_WRITES: usize = 8;
+pub(super) const MAX_VIDEOS: usize = 2000;
+pub(super) const PARALLEL_WRITES: usize = 8;
 const LIBRARY_ROW: usize = 20;
 
 /// A file of the title, for everybody who may see the library.

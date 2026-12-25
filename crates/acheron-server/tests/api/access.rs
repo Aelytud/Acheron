@@ -27,6 +27,12 @@ fn endpoints() -> Vec<(Method, String, Option<Value>, Option<&'static str>)> {
         ),
         (
             Method::PUT,
+            "/titles/movie/tt1/import".into(),
+            Some(json!({ "watchlist": true })),
+            None,
+        ),
+        (
+            Method::PUT,
             "/titles/movie/tt1/opinion".into(),
             Some(json!({ "liked": true })),
             None,
