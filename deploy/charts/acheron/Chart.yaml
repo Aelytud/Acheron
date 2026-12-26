@@ -2,8 +2,8 @@ apiVersion: v2
 name: acheron
 description: "Self-hosted streaming app (Kronos platform): sources from AIOStreams, local media library, playback in the browser"
 type: application
-version: 0.2.11
-appVersion: "0.2.11"
+version: 0.2.12
+appVersion: "0.2.12"
 home: https://github.com/Aelytud/Acheron
 sources:
   - https://github.com/Aelytud/Acheron

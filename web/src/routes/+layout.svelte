@@ -64,7 +64,7 @@
 <ToastViewport />
 
 <style>
-  /* Behind everything; scrolls along with the page. */
+  /* Behind everything; glides slower than the page. */
   .mist {
     position: fixed;
     inset: var(--top-height) 0 0;
