@@ -6,6 +6,8 @@ pub const WATCH: &str = "media.watch";
 pub const LIBRARY_READ: &str = "library.read";
 pub const LIBRARY_MANAGE: &str = "library.manage";
 pub const SYSTEM_READ: &str = "system.read";
+pub const RBAC_READ: &str = "rbac.read";
+pub const RBAC_MANAGE: &str = "rbac.manage";
 
 pub const CATALOG: PermissionCatalog = PermissionCatalog::new(&[
     PermissionDef {
@@ -37,14 +39,14 @@ pub const CATALOG: PermissionCatalog = PermissionCatalog::new(&[
         access: AccessLevel::Read,
     },
     PermissionDef {
-        key: "rbac.read",
+        key: RBAC_READ,
         domain: "Access",
         label: "View access groups",
         description: "See groups and their permissions",
         access: AccessLevel::Read,
     },
     PermissionDef {
-        key: "rbac.manage",
+        key: RBAC_MANAGE,
         domain: "Access",
         label: "Manage access groups",
         description: "Change groups and their permissions",

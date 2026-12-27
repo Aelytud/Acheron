@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use acheron_core::access::WATCH;
 use acheron_core::media::{CatalogInfo, CatalogQuery, LOCAL_PREFIX, MediaKind, TitleSummary};
 use acheron_core::user::Progress;
 use acheron_core::{CoreError, CoreResult};
@@ -11,7 +12,7 @@ use futures_util::future::join_all;
 use kronos_http::{Json, Path};
 use serde::Serialize;
 
-use crate::access::Viewer;
+use crate::access::{Seen, Viewer};
 use crate::domain::extras::Extras;
 use crate::domain::home::{self, HomeRow};
 use crate::domain::library;
@@ -46,8 +47,8 @@ pub async fn home(viewer: Viewer, State(state): State<AppState>) -> Json<Home> {
         continue_watching(&state, &viewer),
         watchlist(&state, &viewer),
         library_titles(&state, &viewer),
-        catalog_rows(&state),
-        shelves(&state, viewer.id()),
+        catalog_rows(&state, &viewer),
+        shelves(&state, &viewer),
     );
     let own = vec![
         HomeRow::progress("continue", "Continue watching", progress),
@@ -64,6 +65,7 @@ pub async fn row(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> AppResult<Json<HomeRow>> {
+    viewer.require(WATCH)?;
     let pool = state.pool.current();
     let (signals, others) = signals(&state, viewer.id(), &pool).await;
     let shelf = Shelves::new(&pool, &signals, &others, viewer.id(), Utc::now())
@@ -73,13 +75,13 @@ pub async fn row(
 }
 
 /// Recommended rows and titles for the banner.
-async fn shelves(state: &AppState, user: &str) -> (Vec<Shelf>, Vec<TitleSummary>) {
+async fn shelves(state: &AppState, viewer: &Viewer) -> (Vec<Shelf>, Vec<TitleSummary>) {
     let pool = state.pool.current();
-    if pool.titles.is_empty() {
+    if pool.titles.is_empty() || !viewer.browses() {
         return (Vec::new(), Vec::new());
     }
-    let (signals, others) = signals(state, user, &pool).await;
-    let user = user.to_owned();
+    let (signals, others) = signals(state, viewer.id(), &pool).await;
+    let user = viewer.id().to_owned();
     // Some thousand titles against a taste: a few milliseconds of pure computing.
     tokio::task::spawn_blocking(move || {
         let shelves = Shelves::new(&pool, &signals, &others, &user, Utc::now());
@@ -151,7 +153,19 @@ async fn in_time<T>(load: impl Future<Output = CoreResult<T>>) -> CoreResult<T> 
         .unwrap_or_else(|_| Err(CoreError::Upstream("no answer in time".to_owned())))
 }
 
+/// Nothing of the person's lists rather than something they may no longer see.
+async fn seen(state: &AppState, viewer: &Viewer, row: &str) -> Option<Seen> {
+    viewer
+        .seen(state)
+        .await
+        .inspect_err(|err| tracing::warn!(row, error = %err, "row of the home page left out"))
+        .ok()
+}
+
 async fn continue_watching(state: &AppState, viewer: &Viewer) -> Vec<Progress> {
+    let Some(seen) = seen(state, viewer, "continue").await else {
+        return Vec::new();
+    };
     let recent = or_empty(
         state
             .store
@@ -162,7 +176,7 @@ async fn continue_watching(state: &AppState, viewer: &Viewer) -> Vec<Progress> {
     join_all(
         recent
             .into_iter()
-            .filter(|latest| viewer.sees(&latest.title_id))
+            .filter(|latest| seen.has(&latest.title_id))
             .map(|latest| continue_title(state, viewer.id(), latest)),
     )
     .await
@@ -192,10 +206,13 @@ async fn continue_title(state: &AppState, user: &str, latest: Progress) -> Optio
 }
 
 async fn watchlist(state: &AppState, viewer: &Viewer) -> Vec<TitleSummary> {
+    let Some(seen) = seen(state, viewer, "watchlist").await else {
+        return Vec::new();
+    };
     or_empty(state.store.watchlist(viewer.id()).await, "watchlist")
         .into_iter()
         .map(|entry| entry.title)
-        .filter(|title| viewer.sees(&title.id))
+        .filter(|title| seen.has(&title.id))
         .take(ROW_LEN)
         .collect()
 }
@@ -204,14 +221,17 @@ async fn library_titles(state: &AppState, viewer: &Viewer) -> Vec<TitleSummary> 
     if !viewer.reads_library() {
         return Vec::new();
     }
-    let files = or_empty(state.store.library_files().await, "library");
+    let files = or_empty(viewer.library(state).await, "library");
     let mut titles = library::recent_titles(&files);
     titles.truncate(ROW_LEN);
     Extras::new(or_empty(state.store.title_extras().await, "library")).apply(&mut titles);
     titles
 }
 
-async fn catalog_rows(state: &AppState) -> Vec<HomeRow> {
+async fn catalog_rows(state: &AppState, viewer: &Viewer) -> Vec<HomeRow> {
+    if !viewer.browses() {
+        return Vec::new();
+    }
     let catalogs = or_empty(in_time(state.metadata.catalogs()).await, "catalogs");
     let browsable: Vec<_> = catalogs
         .into_iter()

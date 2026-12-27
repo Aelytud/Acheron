@@ -39,6 +39,8 @@ pub const ALL: &[&str] = &[
     "library.read",
     "library.manage",
     "system.read",
+    "rbac.read",
+    "rbac.manage",
 ];
 
 pub fn summary(id: &str, kind: MediaKind, name: &str) -> TitleSummary {

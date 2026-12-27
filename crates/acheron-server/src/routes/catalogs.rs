@@ -1,4 +1,5 @@
 use acheron_core::CoreError;
+use acheron_core::access::WATCH;
 use acheron_core::media::{CatalogInfo, CatalogPage, CatalogQuery, TitleSummary};
 use axum::extract::State;
 use kronos_http::{ApiError, Json, Path, Query};
@@ -15,8 +16,15 @@ const MAX_QUERY_LEN: usize = 100;
 const MAX_CATALOG_ID_LEN: usize = 500;
 const MAX_SKIP: u32 = 100_000;
 
-pub async fn list(_: Viewer, State(state): State<AppState>) -> AppResult<Json<Items<CatalogInfo>>> {
-    let items = state.metadata.catalogs().await?;
+pub async fn list(
+    viewer: Viewer,
+    State(state): State<AppState>,
+) -> AppResult<Json<Items<CatalogInfo>>> {
+    let items = if viewer.browses() {
+        state.metadata.catalogs().await?
+    } else {
+        Vec::new()
+    };
     Ok(Json(Items { items }))
 }
 
@@ -28,11 +36,12 @@ pub struct PageQuery {
 }
 
 pub async fn page(
-    _: Viewer,
+    viewer: Viewer,
     State(state): State<AppState>,
     Path(id): Path<String>,
     Query(query): Query<PageQuery>,
 ) -> AppResult<Json<CatalogPage>> {
+    viewer.require(WATCH)?;
     let genre = query.genre.filter(|g| !g.is_empty());
     if id.len() > MAX_CATALOG_ID_LEN
         || query.skip > MAX_SKIP
@@ -65,7 +74,7 @@ pub async fn search(
     }
     let owned = async {
         if viewer.reads_library() {
-            let mut files = state.store.library_files().await?;
+            let mut files = viewer.library(&state).await?;
             let extras = Extras::new(state.store.title_extras().await?);
             // Under its new name, and with its picture.
             extras.apply_to_files(&mut files);
@@ -76,7 +85,14 @@ pub async fn search(
             Ok::<_, CoreError>(Vec::new())
         }
     };
-    let (owned, found) = tokio::join!(owned, state.metadata.search(q));
+    let found = async {
+        if viewer.browses() {
+            state.metadata.search(q).await
+        } else {
+            Ok(Vec::new())
+        }
+    };
+    let (owned, found) = tokio::join!(owned, found);
     let owned = owned?;
     let mut found = match found {
         Ok(found) => found,

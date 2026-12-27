@@ -1,6 +1,7 @@
 /*
  * AniWorld and SerienStream: neither has an export, but both show what an account has watched. A
- * bookmark collects that on their page, so no password comes here, and saves it as a file.
+ * bookmark collects that on their page, so no password comes here, and hands it over to /import, or
+ * saves it as a file.
  */
 import type { Show } from './netflix.js';
 
@@ -15,7 +16,8 @@ interface Collected {
   }[];
 }
 
-export const bookmark = (code: string): string => `javascript:${encodeURIComponent(code)}`;
+/** `home` is the address of this Acheron, where the bookmark leads back to. */
+export const bookmark = (code: string, home: string): string => `javascript:${encodeURIComponent(`{const ACHERON=${JSON.stringify(home)};${code}}`)}`;
 
 export function readCollected(text: string, now = Date.now()): Show[] {
   let data: Collected | null = null;
@@ -24,7 +26,7 @@ export function readCollected(text: string, now = Date.now()): Show[] {
   } catch {
     // The same answer as for any other file.
   }
-  if (data?.acheron !== 1 || !Array.isArray(data.shows)) throw new Error('This is not the file that the bookmark saves.');
+  if (data?.acheron !== 1 || !Array.isArray(data.shows)) throw new Error('This is not what the bookmark collects.');
   let back = 0;
   // Without a day the order on their page still counts, newest first.
   const time = (at: string | null): string => at ?? new Date(now - ++back * 60_000).toISOString();

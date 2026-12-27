@@ -1,10 +1,14 @@
 <script lang="ts">
-  import { Button, Checkbox, EmptyState, FileDrop, Icon, Input, Segmented, Select, errorMessage, Swap, reveal } from '@aelytud/kronos-ui';
+  import { Button, Checkbox, EmptyState, FileDrop, Icon, Input, Segmented, Select, errorMessage, pushToast, Swap, reveal } from '@aelytud/kronos-ui';
+  import { onMount } from 'svelte';
+  import { replaceState } from '$app/navigation';
+  import { page } from '$app/state';
   import { browseApi } from '$lib/api/browse.js';
   import { personalApi } from '$lib/api/personal.js';
   import Artwork from '$lib/components/Artwork.svelte';
   import collector from '$lib/import/anisites.collect.js?raw';
   import { bookmark, readCollected } from '$lib/import/anisites.js';
+  import { takeCollected, unpack } from '$lib/import/handover.js';
   import { collect, wholeSeries } from '$lib/import/collect.js';
   import { groupRows, readFile } from '$lib/import/file.js';
   import { groupViews, matchEpisodes, plain, readActivity, type Show } from '$lib/import/netflix.js';
@@ -150,6 +154,31 @@
         }
       }
     };
+  }
+
+  // --- AniWorld and SerienStream: a bookmark brings the list
+  const mark = $derived(bookmark(collector, page.url.origin));
+  async function receive(): Promise<void> {
+    const packed = takeCollected();
+    if (!packed) return;
+    // Loading the page again starts over. The router takes this only once it runs.
+    setTimeout(() => replaceState('/import', {}));
+    restart();
+    source = 'aniworld';
+    try {
+      await look(readCollected(await unpack(packed)));
+    } catch {
+      fail(new Error('What the bookmark sent could not be read. Click it once more, or save the file there and drop it here.'));
+    }
+  }
+  onMount(() => void receive());
+  async function copyMark(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(mark);
+      pushToast({ title: 'Copied', description: 'Save it as the address of a new bookmark.', tone: 'success' });
+    } catch (err) {
+      pushToast({ title: 'Could not copy', description: errorMessage(err), tone: 'danger' });
+    }
   }
 
   // --- Files: Netflix, Prime Video and others
@@ -313,13 +342,15 @@
           <FileDrop title="Drop the file here or" hint="NetflixViewingHistory.csv" accept=".csv,text/csv" multiple={false} onfiles={(files) => void open(files)} />
           <p class="quiet">Netflix tells only names and days, not where you stopped. Titles are found by name, so some need your help.</p>
         {:else if source === 'aniworld'}
-          <p>AniWorld and SerienStream offer no download, so a bookmark collects your history and your lists there. Your password stays with them.</p>
+          <p>A bookmark reads your history and your lists there and brings them here. Your password stays with them.</p>
           <ol>
-            <li>Drag this button into the bookmarks bar of your browser: <a class="u-btn u-btn-secondary mark" href={bookmark(collector)} onclick={(e) => e.preventDefault()} draggable="true"><span class="u-btn-label">Collect for Acheron</span></a></li>
-            <li>Open <a href="https://aniworld.to/account/watch-history" target="_blank" rel="noopener noreferrer">your history at AniWorld</a>, sign in and click the bookmark there. It shows how far it is.</li>
-            <li>Drop the file it saves here.</li>
+            <li>Drag this button into the bookmarks bar, once: <a class="u-btn u-btn-secondary mark" href={mark} onclick={(e) => e.preventDefault()} draggable="true"><span class="u-btn-label">Collect for Acheron</span></a></li>
+            <li>Open your history and sign in there.
+              <span class="sites"><a class="u-btn u-btn-secondary" href="https://aniworld.to/account/watch-history" target="_blank" rel="noopener noreferrer"><span class="u-btn-label">Open AniWorld</span></a><a class="u-btn u-btn-secondary" href="https://s.to/account/watch-history" target="_blank" rel="noopener noreferrer"><span class="u-btn-label">Open SerienStream</span></a></span></li>
+            <li>Click the bookmark there, then Send to Acheron.</li>
           </ol>
-          <FileDrop title="Drop the file here or" hint="acheron-aniworld.to.json" accept=".json,application/json" multiple onfiles={(files) => void open(files)} />
+          <p class="quiet">No bookmarks bar? Press Ctrl+Shift+B, on a Mac Cmd+Shift+B. Or <button type="button" class="plain" onclick={() => void copyMark()}>copy the bookmark</button> and save it as the address of a new one.</p>
+          <FileDrop title="Saved a file there instead? Drop it here or" hint="acheron-aniworld.to.json, in your downloads" accept=".json,application/json" multiple onfiles={(files) => void open(files)} />
           <p class="quiet">This needs a computer. Some series are divided into other seasons there, so look at the numbers before you import.</p>
         {:else if source === 'prime'}
           <ol>
@@ -410,6 +441,9 @@ Inception,2025-03-20,,</pre>
   ol { display: grid; gap: var(--space-2); list-style: decimal; padding-left: var(--space-5); }
   ol a { color: var(--ink); text-underline-offset: 3px; }
   ol .mark { margin-left: var(--space-1); vertical-align: middle; text-decoration: none; cursor: grab; }
+  .sites { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+  .sites a { text-decoration: none; }
+  .plain { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
   .code strong { font-family: var(--font-mono); font-size: 32px; line-height: 40px; letter-spacing: 0.12em; }
   progress { appearance: none; width: min(420px, 100%); height: 4px; border: 0; border-radius: var(--radius-sm); background: var(--line-strong); overflow: hidden; }

@@ -91,6 +91,7 @@ contract!(
     title_extras,
     scenes,
     opinions,
+    folder_groups,
     tokens,
     token_scopes_round_trip,
 );
@@ -636,6 +637,32 @@ async fn scenes(store: &dyn Store) {
     assert_eq!(store.scenes(&[film.id]).await.unwrap()[0].scenes, []);
     store.remove_library_files(&[film.id]).await.unwrap();
     assert_eq!(store.files_with_scenes().await.unwrap(), []);
+}
+
+async fn folder_groups(store: &dyn Store) {
+    let names = |list: &[&str]| -> Vec<String> { list.iter().map(|&g| g.into()).collect() };
+    let save = async |folder: &str, groups: &[&str]| {
+        let groups = names(groups);
+        store.save_folder_groups(folder, &groups).await.unwrap();
+    };
+    save("Media/B", &["club"]).await;
+    save("Media/A", &["family", "club", "club"]).await;
+    let pair = |folder: &str, group: &str| (folder.to_owned(), group.to_owned());
+    assert_eq!(
+        store.folder_groups().await.unwrap(),
+        [
+            pair("Media/A", "club"),
+            pair("Media/A", "family"),
+            pair("Media/B", "club")
+        ]
+    );
+    let of = async |groups: &[&str]| store.folders_of(&names(groups)).await.unwrap();
+    assert_eq!(of(&["club", "family"]).await, ["Media/A", "Media/B"]);
+    assert_eq!(of(&["family"]).await, ["Media/A"]);
+    assert_eq!(of(&["Club"]).await, Vec::<String>::new());
+    assert_eq!(of(&[]).await, Vec::<String>::new());
+    save("Media/A", &[]).await;
+    assert_eq!(of(&["club", "family"]).await, ["Media/B"]);
 }
 
 async fn opinions(store: &dyn Store) {

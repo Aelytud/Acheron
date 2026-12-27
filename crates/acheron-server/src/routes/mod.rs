@@ -15,7 +15,7 @@ mod titles;
 mod tokens;
 mod watchlist;
 
-use acheron_core::access::{LIBRARY_MANAGE, LIBRARY_READ, SYSTEM_READ};
+use acheron_core::access::{LIBRARY_MANAGE, LIBRARY_READ, RBAC_MANAGE, RBAC_READ, SYSTEM_READ};
 use axum::Router;
 use axum::handler::Handler;
 use axum::http::{Method, StatusCode};
@@ -38,7 +38,8 @@ pub struct Endpoint {
     /// Below `/api/v1`.
     pub path: &'static str,
     pub summary: &'static str,
-    /// Needed besides `media.watch`. The handler checks it.
+    /// Needed besides `media.watch`. The handler checks it. For `library.read` a folder shared with
+    /// a group of the person is enough, which also stands in for `media.watch`.
     pub permission: Option<&'static str>,
     pub query: &'static str,
     pub body: &'static str,
@@ -273,6 +274,20 @@ pub fn endpoints() -> Vec<Endpoint> {
             .needs(LIBRARY_READ)
             .query("state?: FileState")
             .returns("{items: LibraryFile[]}"),
+        Endpoint::get(
+            "/library/folders",
+            "Folders of the library and the groups they are shared with",
+            library::folders,
+        )
+        .needs(RBAC_READ)
+        .returns("{items: SharedFolder[]}"),
+        Endpoint::put(
+            "/library/folders",
+            "Share a folder with groups; its videos are then all they see without other rights",
+            library::share_folder,
+        )
+        .needs(RBAC_MANAGE)
+        .body("ShareFolder"),
         Endpoint::put(
             "/library/files/{id}/match",
             "Correct which title a file belongs to",

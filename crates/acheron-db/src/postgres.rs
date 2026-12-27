@@ -631,6 +631,46 @@ impl Store for PostgresStore {
         tx.commit().await.map_err(db_error)
     }
 
+    async fn folder_groups(&self) -> CoreResult<Vec<(String, String)>> {
+        sqlx::query_as(
+            "SELECT folder, group_name FROM folder_groups
+             ORDER BY folder COLLATE \"C\", group_name COLLATE \"C\"",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)
+    }
+
+    async fn folders_of(&self, groups: &[String]) -> CoreResult<Vec<String>> {
+        sqlx::query_scalar(
+            "SELECT folder FROM folder_groups WHERE group_name = ANY($1)
+             GROUP BY folder ORDER BY folder COLLATE \"C\"",
+        )
+        .bind(groups)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)
+    }
+
+    async fn save_folder_groups(&self, folder: &str, groups: &[String]) -> CoreResult<()> {
+        let mut tx = self.pool.begin().await.map_err(db_error)?;
+        sqlx::query("DELETE FROM folder_groups WHERE folder = $1")
+            .bind(folder)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        sqlx::query(
+            "INSERT INTO folder_groups (folder, group_name)
+             SELECT DISTINCT $1, g FROM unnest($2::TEXT[]) g ON CONFLICT DO NOTHING",
+        )
+        .bind(folder)
+        .bind(groups)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        tx.commit().await.map_err(db_error)
+    }
+
     async fn opinions(&self, user: &str) -> CoreResult<Vec<Opinion>> {
         let rows = sqlx::query(
             "SELECT title_id, kind, liked, updated_at FROM opinions WHERE subject = $1

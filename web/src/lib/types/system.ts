@@ -5,6 +5,9 @@ export interface Instance {
   version: string;
   sourcesConfigured: boolean;
   libraryConfigured: boolean;
+  /** What the person sees. */
+  catalog: boolean;
+  library: boolean;
 }
 
 export interface SystemStatus {

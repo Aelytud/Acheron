@@ -198,6 +198,12 @@ pub trait Store: Send + Sync {
     async fn save_scenes(&self, scenes: &FileScenes, pictures: &[Vec<u8>]) -> CoreResult<()>;
 
     // Opinions, newest first
+    /// Folder and group of every grant, in this order.
+    async fn folder_groups(&self) -> CoreResult<Vec<(String, String)>>;
+    /// Folders that at least one of the groups may see.
+    async fn folders_of(&self, groups: &[String]) -> CoreResult<Vec<String>>;
+    async fn save_folder_groups(&self, folder: &str, groups: &[String]) -> CoreResult<()>;
+
     async fn opinions(&self, user: &str) -> CoreResult<Vec<Opinion>>;
     async fn save_opinion(&self, user: &str, opinion: &Opinion) -> CoreResult<()>;
     async fn remove_opinion(&self, user: &str, title_id: &str) -> CoreResult<()>;

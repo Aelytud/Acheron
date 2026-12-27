@@ -82,3 +82,9 @@ export interface LibraryTitle {
   background: PictureState;
   files: TitleFile[];
 }
+
+export interface SharedFolder {
+  folder: string;
+  files: number;
+  groups: string[];
+}

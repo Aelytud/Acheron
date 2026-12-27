@@ -11,19 +11,28 @@ use crate::state::AppState;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts in the answer"
+)]
 pub struct Instance {
     name: &'static str,
     version: &'static str,
     sources_configured: bool,
     library_configured: bool,
+    /// What the person sees: the catalog, and at least a part of the library.
+    catalog: bool,
+    library: bool,
 }
 
-pub async fn instance(_: Viewer, State(state): State<AppState>) -> Json<Instance> {
+pub async fn instance(viewer: Viewer, State(state): State<AppState>) -> Json<Instance> {
     Json(Instance {
         name: "Acheron",
         version: env!("CARGO_PKG_VERSION"),
         sources_configured: state.sources.is_configured(),
         library_configured: state.library.is_configured(),
+        catalog: viewer.browses(),
+        library: viewer.reads_library(),
     })
 }
 

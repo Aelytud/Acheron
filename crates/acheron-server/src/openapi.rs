@@ -13,8 +13,14 @@ const TYPES: &[(&str, &str)] = &[
     ("Kind", "movie | series"),
     (
         "Instance",
-        "name: string, version: string, sourcesConfigured: bool, libraryConfigured: bool",
+        "name: string, version: string, sourcesConfigured: bool, libraryConfigured: bool, \
+         catalog: bool, library: bool",
     ),
+    (
+        "SharedFolder",
+        "folder: string, files: int, groups: string[]",
+    ),
+    ("ShareFolder", "folder: string, groups: string[]"),
     (
         "Status",
         "aiostreams: SourceStatus, library: ScanStatus, playback: PlaybackStatus",

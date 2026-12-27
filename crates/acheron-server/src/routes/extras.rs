@@ -230,8 +230,11 @@ pub async fn image(
     State(state): State<AppState>,
     Path((_, id, slot)): Path<(MediaKind, String, ImageSlot)>,
 ) -> AppResult<Response> {
-    viewer.require(LIBRARY_READ)?;
+    viewer.require_library()?;
     check_id("id", &id)?;
+    if !viewer.0.has_permission(LIBRARY_READ) && files(&state, &viewer, &id).await?.is_empty() {
+        return Err(CoreError::NotFound("Picture".to_owned()).into());
+    }
     let image = state.store.title_image(&id, slot).await?;
     let headers = [
         (CONTENT_TYPE, image.content_type),
@@ -246,7 +249,10 @@ pub async fn scene(
     State(state): State<AppState>,
     Path((id, place)): Path<(Uuid, u16)>,
 ) -> AppResult<Response> {
-    viewer.require(LIBRARY_READ)?;
+    viewer.require_library()?;
+    if !viewer.may_read(&state.store.library_file(id).await?) {
+        return Err(CoreError::NotFound("Picture".to_owned()).into());
+    }
     let picture = state.store.scene_picture(id, place).await?;
     let headers = [(CONTENT_TYPE, "image/jpeg"), (CACHE_CONTROL, FOREVER)];
     Ok((headers, picture).into_response())

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { bookmark, readCollected } from '../src/lib/import/anisites.ts';
+import { unpack } from '../src/lib/import/handover.ts';
 
 const NOW = Date.UTC(2026, 0, 1, 12);
 
@@ -21,12 +23,19 @@ test('what the bookmark saves becomes series, films and list', () => {
     ['movie', 'The Film', undefined, undefined, [[null, undefined, '2026-01-01T11:59:00.000Z']]],
     ['series', 'Wanted', undefined, true, []]
   ]);
-  for (const bad of ['', '[]', '{"shows":[]}']) assert.throws(() => readCollected(bad), /not the file/);
+  for (const bad of ['', '[]', '{"shows":[]}']) assert.throws(() => readCollected(bad), /not what the bookmark/);
 });
 
 test('the bookmark is valid code', () => {
   const code = readFileSync(new URL('../src/lib/import/anisites.collect.js', import.meta.url), 'utf8');
-  const link = bookmark(code);
+  const link = bookmark(code, 'https://acheron.test');
   assert.ok(!/\s/.test(link));
   new Function(decodeURIComponent(link.slice('javascript:'.length)));
+});
+
+test('what the bookmark sends in the address is unpacked', async () => {
+  const text = JSON.stringify({ acheron: 1, shows: [{ name: 'Größe ✓ 進撃', views: [] }] });
+  assert.equal(await unpack(gzipSync(text).toString('base64url')), text);
+  await assert.rejects(unpack('bm90IGd6aXA'));
+  await assert.rejects(unpack(gzipSync(Buffer.alloc(40 * 1024 * 1024)).toString('base64url')), /too long/);
 });

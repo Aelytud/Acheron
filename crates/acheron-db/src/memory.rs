@@ -25,6 +25,7 @@ struct State {
     users: HashMap<String, User>,
     files: BTreeMap<Uuid, LibraryFile>,
     tokens: Vec<StoredToken>,
+    folder_groups: BTreeSet<(String, String)>,
     edits: BTreeMap<String, TitleEdit>,
     images: BTreeMap<(String, ImageSlot), TitleImage>,
     scenes: BTreeMap<Uuid, (FileScenes, Vec<Vec<u8>>)>,
@@ -406,6 +407,29 @@ impl Store for MemoryStore {
         self.state()
             .scenes
             .insert(scenes.file_id, (scenes, pictures.to_vec()));
+        Ok(())
+    }
+
+    async fn folder_groups(&self) -> CoreResult<Vec<(String, String)>> {
+        Ok(self.state().folder_groups.iter().cloned().collect())
+    }
+
+    async fn folders_of(&self, groups: &[String]) -> CoreResult<Vec<String>> {
+        let folders: BTreeSet<_> = self
+            .state()
+            .folder_groups
+            .iter()
+            .filter(|(_, group)| groups.contains(group))
+            .map(|(folder, _)| folder.clone())
+            .collect();
+        Ok(folders.into_iter().collect())
+    }
+
+    async fn save_folder_groups(&self, folder: &str, groups: &[String]) -> CoreResult<()> {
+        let mut state = self.state();
+        state.folder_groups.retain(|(known, _)| known != folder);
+        let new = groups.iter().map(|g| (folder.to_owned(), g.clone()));
+        state.folder_groups.extend(new);
         Ok(())
     }
 

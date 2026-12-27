@@ -171,7 +171,7 @@ pub async fn related(
     }
     let shelves = async {
         let pool = state.pool.current();
-        if pool.titles.is_empty() {
+        if pool.titles.is_empty() || !viewer.browses() {
             return Vec::new();
         }
         let (signals, others) = signals(&state, viewer.id(), &pool).await;
@@ -198,7 +198,7 @@ async fn neighbours(state: &AppState, viewer: &Viewer, own: &[LibraryFile]) -> V
     if own.is_empty() || !viewer.reads_library() {
         return Vec::new();
     }
-    let files = or_empty(state.store.library_files().await, "library");
+    let files = or_empty(viewer.library(state).await, "library");
     let mut titles = library::neighbours(&files, own);
     titles.truncate(LIBRARY_ROW);
     Extras::new(or_empty(state.store.title_extras().await, "library")).apply(&mut titles);
@@ -265,7 +265,7 @@ pub async fn streams(
         AppResult::Ok(library::files_of_video(&files, &query.video_id, &episodes))
     };
     let remote = async {
-        if is_local(&id) {
+        if is_local(&id) || !viewer.browses() {
             return (Vec::new(), Vec::new());
         }
         if !state.sources.is_configured() {

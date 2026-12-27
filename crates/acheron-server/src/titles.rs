@@ -1,7 +1,6 @@
 //! Title data joined with the files of the library.
 
 use acheron_core::CoreError;
-use acheron_core::access::LIBRARY_READ;
 use acheron_core::media::{LOCAL_PREFIX, LibraryFile, MediaKind, TitleDetail};
 use kronos_http::{ApiError, ApiResult};
 
@@ -15,12 +14,21 @@ const MAX_ID_LEN: usize = 200;
 
 pub struct LoadedTitle {
     pub detail: TitleDetail,
-    /// Files the viewer may play, empty without `library.read`.
+    /// Files the viewer may play.
     pub files: Vec<LibraryFile>,
 }
 
 pub fn is_local(title_id: &str) -> bool {
     title_id.starts_with(LOCAL_PREFIX)
+}
+
+pub fn local_id(file: &LibraryFile) -> String {
+    format!("{LOCAL_PREFIX}{}", file.id)
+}
+
+/// Under which title a file is shown.
+pub fn shown_id(file: &LibraryFile) -> String {
+    file.title_id.clone().unwrap_or_else(|| local_id(file))
 }
 
 /// Ids are passed on to addons and into the database.
@@ -34,21 +42,30 @@ pub fn check_id(field: &str, id: &str) -> ApiResult<()> {
     Ok(())
 }
 
+/// Files of a title. Without the catalog, a title without a file is none.
 pub async fn files(state: &AppState, viewer: &Viewer, id: &str) -> AppResult<Vec<LibraryFile>> {
     if let Some(file_id) = id.strip_prefix(LOCAL_PREFIX) {
-        viewer.require(LIBRARY_READ)?;
+        viewer.require_library()?;
         let file_id = file_id
             .parse()
             .map_err(|_| CoreError::NotFound("Title".to_owned()))?;
         let mut file = state.store.library_file(file_id).await?;
+        if !viewer.may_read(&file) {
+            return Err(CoreError::NotFound("Title".to_owned()).into());
+        }
         // The address stays valid after a match; under it the file remains its own title.
         file.title_id = None;
         return Ok(vec![file]);
     }
-    if !viewer.reads_library() {
-        return Ok(Vec::new());
+    let mut files = Vec::new();
+    if viewer.reads_library() {
+        files = state.store.title_files(id).await?;
+        files.retain(|f| viewer.may_read(f));
     }
-    Ok(state.store.title_files(id).await?)
+    if files.is_empty() && !viewer.browses() {
+        return Err(CoreError::NotFound("Title".to_owned()).into());
+    }
+    Ok(files)
 }
 
 /// Title data with what people added to a title of the library.

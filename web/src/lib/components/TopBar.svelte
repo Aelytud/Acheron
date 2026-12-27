@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { AccountPanel, Icon, Kbd, type MenuItem } from '@aelytud/kronos-ui';
+  import { rights } from '$lib/state/rights.svelte.js';
   import { session } from '$lib/state/session.svelte.js';
 
   interface Props {
@@ -12,10 +13,14 @@
   const path = $derived(page.url.pathname);
   const links = $derived([
     { label: 'Home', href: '/', on: path === '/' },
-    { label: 'Movies', href: '/movies', on: path === '/movies' || path.startsWith('/title/movie/') },
-    { label: 'Series', href: '/series', on: path === '/series' || path.startsWith('/title/series/') },
+    ...(rights.catalog
+      ? [
+          { label: 'Movies', href: '/movies', on: path === '/movies' || path.startsWith('/title/movie/') },
+          { label: 'Series', href: '/series', on: path === '/series' || path.startsWith('/title/series/') }
+        ]
+      : []),
     { label: 'My list', href: '/list', on: path === '/list' },
-    ...(session.can('library.read') ? [{ label: 'Library', href: '/library', on: path === '/library' }] : [])
+    ...(rights.library ? [{ label: 'Library', href: '/library', on: path === '/library' }] : [])
   ]);
 
   const to = (href: string) => (): void => void goto(href);
@@ -23,8 +28,8 @@
     { separator: true },
     { label: 'History', onSelect: to('/history') },
     // The phone's tab bar has no room for it.
-    ...(session.can('library.read') ? [{ label: 'Library', onSelect: to('/library') }] : []),
-    { label: 'Import', onSelect: to('/import') },
+    ...(rights.library ? [{ label: 'Library', onSelect: to('/library') }] : []),
+    ...(rights.catalog ? [{ label: 'Import', onSelect: to('/import') }] : []),
     { label: 'Settings', onSelect: to('/settings') },
     ...(session.canViewAccess ? [{ label: 'Access & groups', onSelect: to('/access') }] : []),
     { label: 'API tokens', onSelect: to('/tokens') },

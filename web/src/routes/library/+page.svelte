@@ -14,12 +14,13 @@
   import { titleHref, watchHref } from '$lib/links.js';
   import { pollVisible } from '$lib/poll.js';
   import { Resource } from '$lib/state/resource.svelte.js';
+  import { rights } from '$lib/state/rights.svelte.js';
   import { session } from '$lib/state/session.svelte.js';
   import type { LibraryFile, LibraryFilter, ScanStatus } from '$lib/types/library.js';
   import type { TitleSummary } from '$lib/types/media.js';
   import type { Instance } from '$lib/types/system.js';
 
-  const mayRead = $derived(session.can('library.read'));
+  const mayRead = $derived(rights.library);
   const mayManage = $derived(session.can('library.manage'));
 
   const files = new Resource<LibraryFile[]>();
@@ -31,7 +32,8 @@
     if (!mayRead) return;
     void load();
     void instance.load(systemApi.instance);
-    return pollVisible(refreshScan, 5000);
+    // Who sees only a folder is not told about the whole library.
+    if (session.can('library.read')) return pollVisible(refreshScan, 5000);
   });
 
   async function refreshScan(): Promise<void> {
@@ -129,7 +131,7 @@
   {#if all.length > 0}
     <EmptyState align="start" title="No file matches" description="Change the filter or the search text." />
   {:else}
-    <EmptyState align="start" title="No files yet" description="Scan the library after adding films or series to it." />
+    <EmptyState align="start" title="No files yet" description={mayManage ? 'Scan the library after adding films or series to it.' : 'New videos show up here by themselves.'} />
   {/if}
 {/snippet}
 

@@ -1,13 +1,18 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { Icon, type RailIconName } from '@aelytud/kronos-ui';
+  import { rights } from '$lib/state/rights.svelte.js';
   import Glyph from './Glyph.svelte';
 
   const path = $derived(page.url.pathname);
   const tabs = $derived<{ label: string; href: string; icon: RailIconName | null; on: boolean }[]>([
     { label: 'Home', href: '/', icon: 'home', on: path === '/' },
-    { label: 'Movies', href: '/movies', icon: null, on: path === '/movies' || path.startsWith('/title/movie/') },
-    { label: 'Series', href: '/series', icon: 'monitor', on: path === '/series' || path.startsWith('/title/series/') },
+    ...(rights.catalog
+      ? [
+          { label: 'Movies', href: '/movies', icon: null, on: path === '/movies' || path.startsWith('/title/movie/') },
+          { label: 'Series', href: '/series', icon: 'monitor' as const, on: path === '/series' || path.startsWith('/title/series/') }
+        ]
+      : [{ label: 'Library', href: '/library', icon: 'folder' as const, on: path === '/library' || path.startsWith('/title/') }]),
     { label: 'Search', href: '/search', icon: 'search', on: path === '/search' },
     { label: 'My list', href: '/list', icon: 'bookmark', on: path === '/list' }
   ]);
@@ -32,7 +37,8 @@
       inset: auto 0 0;
       z-index: 30;
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
       height: var(--tabs-height);
       padding-bottom: env(safe-area-inset-bottom);
       background: var(--bg-000);

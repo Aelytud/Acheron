@@ -3,7 +3,8 @@
  * the Cinemeta catalogs in mock-data.json), pictures load from metahub.space at runtime.
  *
  * Try the other states with `?mock=` once, it is kept until the next one: `slow`, `error`, `empty`,
- * `viewer` (no library, no admin pages), `none` (back to normal). In the source list, "Broken" cannot
+ * `viewer` (no library, no admin pages), `folder` (only a
+ * shared folder), `none` (back to normal). In the source list, "Broken" cannot
  * be played. "Summer holiday 2019" is an own video with scenes, "Garden in may" one of which only
  * the file is known.
  */
@@ -163,10 +164,10 @@ const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(don
 const r = new MockRouter();
 
 r.get('/api/v1/auth/me', () =>
-  mood === 'viewer' ? devUser({ roles: [], groups: ['family'], permissions: ['media.watch'] }) : devUser()
+  mood === 'viewer' || mood === 'folder' ? devUser({ roles: [], groups: ['family'], permissions: mood === 'folder' ? [] : ['media.watch'] }) : devUser()
 );
 authRoutes(r);
-r.get('/api/v1/instance', () => ({ name: 'Acheron', version: '0.2.4', sourcesConfigured: true, libraryConfigured: mood !== 'empty' }));
+r.get('/api/v1/instance', () => ({ name: 'Acheron', version: '0.2.4', sourcesConfigured: true, libraryConfigured: mood !== 'empty', catalog: mood !== 'folder', library: mood !== 'viewer' }));
 r.get('/api/v1/status', () => ({
   aiostreams: { configured: true, ok: true, version: '2.38.1', error: null },
   library: scan,
@@ -370,6 +371,12 @@ r.delete('/api/v1/history/:id', ({ params, query }) => {
 r.get('/api/v1/preferences', () => preferences);
 r.put('/api/v1/preferences', ({ body }) => (preferences = { ...body, accountLanguage: 'de' }));
 
+const SHARED = [{ folder: 'Media', files: 14, groups: [] as string[] }, { folder: 'Media/Holidays', files: 2, groups: ['Travel club'] }];
+r.get('/api/v1/library/folders', () => ({ items: SHARED }));
+r.put('/api/v1/library/folders', ({ body }) => {
+  const entry = SHARED.find((f) => f.folder === body.folder);
+  if (entry) entry.groups = body.groups;
+});
 r.get('/api/v1/library/files', () => ({ items: mood === 'empty' ? [] : LIBRARY }));
 r.put('/api/v1/library/files/:id/match', ({ params, body }) => {
   const f = LIBRARY.find((x) => x.id === params.id);

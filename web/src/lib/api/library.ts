@@ -1,4 +1,4 @@
-import type { FileMatch, ImageSlot, LibraryFile, LibraryFilter, LibraryTitle, ScanStatus, TitleEdit } from '$lib/types/library.js';
+import type { FileMatch, ImageSlot, LibraryFile, LibraryFilter, LibraryTitle, ScanStatus, SharedFolder, TitleEdit } from '$lib/types/library.js';
 import type { MediaKind } from '$lib/types/media.js';
 import { api, sendFile, titlePath } from './client.js';
 
@@ -9,6 +9,8 @@ export const libraryApi = {
   files: (state: LibraryFilter) =>
     api.get<{ items: LibraryFile[] }>('/library/files', { query: { state } }).then((r) => r.items),
   match: (id: string, match: FileMatch) => api.put<LibraryFile>(`/library/files/${id}/match`, match),
+  folders: () => api.get<{ items: SharedFolder[] }>('/library/folders').then((r) => r.items),
+  shareFolder: (folder: string, groups: string[]) => api.put<void>('/library/folders', { folder, groups }),
   scanStatus: () => api.get<ScanStatus>('/library/scan'),
   startScan: () => api.post<void>('/library/scan'),
 

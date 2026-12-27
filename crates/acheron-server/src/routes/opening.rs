@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
-use acheron_core::access::LIBRARY_READ;
+use acheron_core::access::WATCH;
 use acheron_core::media::{LibraryFile, MediaKind};
 use acheron_core::playback::{ClientCapabilities, PlaybackInput, PlaybackRequest, SessionInfo};
 use acheron_core::stream::{
@@ -199,13 +199,14 @@ impl Opening<'_> {
         files: Vec<LibraryFile>,
     ) -> AppResult<(SessionInfo, Source)> {
         let source = if library::is_library_stream(id) {
-            self.viewer.require(LIBRARY_READ)?;
+            self.viewer.require_library()?;
             files
                 .into_iter()
                 .map(Source::file)
                 .find(|s| s.info.id == id)
                 .ok_or_else(stream_expired)?
         } else {
+            self.viewer.require(WATCH)?;
             match self.state.sources.resolve(id).await {
                 Ok(stream) => Source::remote(self.state, stream).await?,
                 Err(CoreError::NotFound(_)) => return Err(stream_expired()),
@@ -230,7 +231,8 @@ impl Opening<'_> {
         if let Some(opened) = self.first(owned, &mut failure).await {
             return Ok(opened);
         }
-        if !titles::is_local(&self.body.title_id) && self.state.sources.is_configured() {
+        let may_search = self.viewer.browses() && !titles::is_local(&self.body.title_id);
+        if may_search && self.state.sources.is_configured() {
             let search = self
                 .state
                 .sources

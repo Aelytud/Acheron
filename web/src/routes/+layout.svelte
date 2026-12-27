@@ -6,7 +6,7 @@
   import { onMount, type Snippet } from 'svelte';
   import TabBar from '$lib/components/TabBar.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
-  import { session } from '$lib/state/session.svelte.js';
+  import { rights } from '$lib/state/rights.svelte.js';
 
   /*
    * Acheron is watched, not administered: no sidebar, no status line. A slim bar on top (tabs at
@@ -36,10 +36,9 @@
       registerHotkey('/', openSearch, { label: 'Search', group: 'Go to', when }),
       registerHotkey('mod+k', openSearch, { label: 'Search', group: 'Go to', when, inInput: true }),
       go('g h', '/', 'Home'),
-      go('g m', '/movies', 'Movies'),
-      go('g s', '/series', 'Series'),
+      ...(rights.catalog ? [go('g m', '/movies', 'Movies'), go('g s', '/series', 'Series')] : []),
       go('g l', '/list', 'My list'),
-      ...(session.can('library.read') ? [go('g f', '/library', 'Library')] : [])
+      ...(rights.library ? [go('g f', '/library', 'Library')] : [])
     ];
     return () => offs.forEach((off) => off());
   });

@@ -18,6 +18,7 @@ media the same way.
 - Progress, history, watchlist and preferences per person.
 - Statistics in the player (key I): network speed, amount loaded, buffer, picture and sound.
 - Import of a Stremio or Nuvio account (library, places, watched films and episodes), of the viewing history of Netflix, Prime Video, AniWorld and SerienStream, and of any other list as CSV or JSON.
+- Folders of the library can be shared with a group that sees nothing else.
 - Sign-in with Authentik (OIDC or proxy outpost) or local accounts, access groups, API tokens.
 
 ## Architecture

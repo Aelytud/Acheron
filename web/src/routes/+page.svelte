@@ -10,6 +10,7 @@
   import StaleNote from '$lib/components/StaleNote.svelte';
   import { isRecommended, rowHref } from '$lib/links.js';
   import { catalogs, home, loadCatalogs, loadHome } from '$lib/state/browse.svelte.js';
+  import { rights } from '$lib/state/rights.svelte.js';
   import type { HomeRow, Progress, TitleSummary } from '$lib/types/media.js';
 
   onMount(() => {
@@ -88,7 +89,7 @@
       {/if}
     {:else}
       {#if !heroes.length}
-        <div class="is-alone"><EmptyState title="Nothing to show yet" description="No catalog answered and the library is empty. Whoever runs this server can check the metadata addons and the library.">
+        <div class="is-alone"><EmptyState title="Nothing to show yet" description={rights.catalog ? 'No catalog answered and the library is empty. Whoever runs this server can check the metadata addons and the library.' : 'New videos show up here by themselves.'}>
           {#snippet action()}<Button icon="refresh" loading={home.busy} onclick={() => void loadHome()}>Look again</Button>{/snippet}
         </EmptyState></div>
       {/if}

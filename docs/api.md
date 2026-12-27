@@ -8,7 +8,7 @@ Permission: `media.watch` for everything, plus the one named in the table.
 
 | Method, path | Permission | Result |
 | --- | --- | --- |
-| GET `/instance` | | `{ name, version, sourcesConfigured, libraryConfigured }` |
+| GET `/instance` | | `{ name, version, sourcesConfigured, libraryConfigured, catalog, library }`, the last two: what the person sees |
 | GET `/status` | `system.read` | `{ aiostreams: { configured, ok, version, error }, library: ScanStatus, playback: { active, maxSessions, maxTranscodes } }` |
 | GET `/home` | | `{ heroes: TitleSummary[], rows: HomeRow[] }` |
 | GET `/home/rows/{id}` | | `HomeRow` with up to 120 titles; ids of the recommended rows: `picks`, `because:<title id>`, `theme:<name>`, `with:<person>`, `director:<person>` |
@@ -37,6 +37,8 @@ Permission: `media.watch` for everything, plus the one named in the table.
 | DELETE `/history/{titleId}?videoId=` | | 204 |
 | GET, PUT `/preferences` | | `Preferences` |
 | GET `/library/files?state=all,matched,unmatched` | `library.read` | `{ items: LibraryFile[] }` |
+| GET `/library/folders` | `rbac.read` | `{ items: { folder, files, groups }[] }`: the folders, the directories directly in them, and the groups they are shared with |
+| PUT `/library/folders` | `rbac.manage` | body `{ folder, groups }`, 204. Someone in such a group needs no permission: they see and play the videos of the folder, without catalog and streams |
 | PUT `/library/files/{id}/match` | `library.manage` | body `FileMatch`, `LibraryFile` |
 | GET `/library/files/{id}/frame?at=&slot=` | `library.manage` | JPEG of the video at a second, cut for the slot |
 | GET `/library/files/{id}/scenes/{place}` | `library.read` | JPEG of a scene, see `TitleVideo.scenes` |

@@ -96,9 +96,31 @@
       await wait(200);
     }
   }));
-  const file = document.createElement('a');
-  file.href = URL.createObjectURL(new Blob([JSON.stringify({ acheron: 1, site: location.hostname, shows: all })], { type: 'application/json' }));
+  const json = new Blob([JSON.stringify({ acheron: 1, site: location.hostname, shows: all })], { type: 'application/json' });
+  const choice = (label, href, look) => {
+    const a = document.createElement('a');
+    a.textContent = label;
+    a.href = href;
+    a.style.cssText = `display:block;margin-top:12px;padding:8px 12px;border-radius:4px;text-align:center;text-decoration:none;${look}`;
+    box.append(a);
+    return a;
+  };
+  say(`${all.length} ${all.length === 1 ? 'title' : 'titles'} found${whole ? '' : ', but a page of your history did not load, so older episodes are missing'}.`);
+  // After the "#", so that it goes to the browser's tab only and never to a server.
+  let packed = '';
+  try {
+    const bytes = new Uint8Array(await new Response(json.stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    for (let i = 0; i < bytes.length; i += 8192) packed += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    packed = btoa(packed).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch {
+    packed = '';
+  }
+  // Browsers cut longer addresses.
+  if (packed && packed.length < 900000) {
+    const send = choice('Send to Acheron', `${ACHERON}/import#collected=${packed}`, 'background:#fff;color:#111');
+    send.target = '_blank';
+    send.rel = 'noopener noreferrer';
+  }
+  const file = choice('Save as a file', URL.createObjectURL(json), 'color:#fff;box-shadow:inset 0 0 0 1px #555');
   file.download = `acheron-${location.hostname}.json`;
-  file.click();
-  end(`${all.length} titles saved${whole ? '' : ', but a page of your history did not load, so older episodes are missing'}. Drop the file ${file.download} into Acheron.`);
 })();
