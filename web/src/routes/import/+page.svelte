@@ -448,7 +448,8 @@ Inception,2025-03-20,,</pre>
   pre { margin: 0; padding: var(--space-4); max-width: 620px; overflow-x: auto; border-radius: var(--radius-md); background: var(--bg-100); font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
   ol { display: grid; gap: var(--space-2); list-style: decimal; padding-left: var(--space-5); }
   ol a { color: var(--ink); text-underline-offset: 3px; }
-  ol .mark { color: white; text-decoration: none; cursor: grab; }
+  /* The kit switches dragging off for buttons. */
+  ol .mark { -webkit-user-drag: element; color: white; text-decoration: none; cursor: grab; }
   .browser { max-width: 420px; margin: var(--space-3) 0; overflow: hidden; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; line-height: 20px; color: var(--ink-muted); }
   .line { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
   .line i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
