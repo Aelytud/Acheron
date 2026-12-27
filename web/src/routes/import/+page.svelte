@@ -3,8 +3,11 @@
   import { browseApi } from '$lib/api/browse.js';
   import { personalApi } from '$lib/api/personal.js';
   import Artwork from '$lib/components/Artwork.svelte';
-  import { groupViews, matchEpisodes, plain, readActivity, type Show, type Viewing } from '$lib/import/netflix.js';
-  import { createLink, fromLibrary, readLibrary, readLink, type LinkCode } from '$lib/import/stremio.js';
+  import { collect, wholeSeries } from '$lib/import/collect.js';
+  import { groupRows, readFile } from '$lib/import/file.js';
+  import { groupViews, matchEpisodes, plain, readActivity, type Show } from '$lib/import/netflix.js';
+  import * as nuvio from '$lib/import/nuvio.js';
+  import * as stremio from '$lib/import/stremio.js';
   import type { Found } from '$lib/import/types.js';
   import type { TitleSummary } from '$lib/types/media.js';
 
@@ -15,13 +18,21 @@
     poster: string | null;
     note: string;
     on: boolean;
-    /** What is sent; a title of Netflix has none until it is found. */
+    /** What is sent; a title known only by name has none until it is found. */
     found: Found | null;
     show?: Show;
     result?: string;
     failed?: boolean;
   }
 
+  const SOURCES = [
+    { value: 'stremio', label: 'Stremio' },
+    { value: 'nuvio', label: 'Nuvio' },
+    { value: 'netflix', label: 'Netflix' },
+    { value: 'prime', label: 'Prime Video' },
+    { value: 'other', label: 'Others' }
+  ];
+  const LISTS = '.csv,.json,.txt,text/csv,application/json';
   let source = $state('stremio');
   let step = $state<'choose' | 'looking' | 'list' | 'saving' | 'done'>('choose');
   let rows = $state<Row[]>([]);
@@ -30,7 +41,7 @@
   let total = $state(0);
   /** Leaving the page or starting over ends what is running. */
   let round = 0;
-  $effect(() => () => void round++);
+  $effect(() => () => restart());
 
   /** Runs over a list, a few at a time. */
   async function each<T>(list: T[], work: (item: T) => Promise<void>): Promise<void> {
@@ -50,36 +61,69 @@
     step = 'choose';
     rows = [];
     link = null;
-    views = [];
+    picker = null;
     problem = null;
+    isLinking = false;
+    leave();
   }
+  /** Where an account or a file holds several people. */
+  let picker = $state.raw<{ options: { value: string; label: string }[]; pick: (value: string) => Promise<void> } | null>(null);
 
-  // --- Stremio
-  let link = $state<LinkCode | null>(null);
+  // --- Accounts: Stremio and Nuvio
+  const ACCOUNTS: Record<string, string> = { stremio: 'Stremio', nuvio: 'Nuvio' };
+  let link = $state<stremio.LinkCode | null>(null);
   let isLinking = $state(false);
+  let session: nuvio.NuvioSession | null = null;
+  /** The sign-in at Nuvio ends with the reading. */
+  function leave(): void {
+    if (session) void nuvio.signOut(session);
+    session = null;
+  }
+  async function confirmed<T>(made: stremio.LinkCode, read: () => Promise<T | null>): Promise<T | null> {
+    const mine = round;
+    link = made;
+    const until = Date.now() + 10 * 60_000;
+    while (Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 3000));
+      if (mine !== round) return null;
+      const got = await read();
+      if (got) return got;
+    }
+    throw new Error('The code has run out. Start again.');
+  }
   async function connect(): Promise<void> {
     const mine = ++round;
     isLinking = true;
     problem = null;
     try {
-      const made = await createLink();
-      if (mine !== round) return;
-      link = made;
-      const until = Date.now() + 10 * 60_000;
-      let key: string | null = null;
-      while (!key && Date.now() < until) {
-        await new Promise((r) => setTimeout(r, 3000));
+      if (source === 'stremio') {
+        const made = await stremio.createLink();
         if (mine !== round) return;
-        key = await readLink(made.code);
+        const key = await confirmed(made, () => stremio.readLink(made.code));
+        if (!key || mine !== round) return;
+        const library = stremio.fromLibrary(await stremio.readLibrary(key));
+        if (mine === round) await look([], library);
+        return;
       }
+      const made = await nuvio.createLink();
       if (mine !== round) return;
-      if (!key) throw new Error('The code has run out. Start again.');
-      const library = fromLibrary(await readLibrary(key));
+      const got = await confirmed(made, () => nuvio.readLink(made));
+      if (!got) return;
+      session = got;
+      if (mine !== round) return leave();
+      const people = await nuvio.readProfiles(got);
       if (mine !== round) return;
-      rows = library.map((f) => ({ key: `${f.kind}/${f.id}`, name: f.name, kind: f.kind, poster: f.poster, note: [f.inList && f.note !== 'In the library' ? 'In the library' : '', f.note].filter(Boolean).join(', '), on: true, found: f }));
-      step = 'list';
+      const read = async (profile: number) => {
+        step = 'looking';
+        done = total = 0;
+        const { found, shows } = await nuvio.readAccount(got, profile);
+        leave();
+        if (mine === round) await look(shows, found);
+      };
+      if (people.length > 1) choose(people.map((p) => ({ value: String(p.profile_index), label: p.name || `Profile ${p.profile_index}` })), (p) => read(Number(p)));
+      else await read(people[0]?.profile_index ?? 1);
     } catch (err) {
-      if (mine === round) problem = errorMessage(err);
+      if (mine === round) fail(err);
     } finally {
       if (mine === round) {
         isLinking = false;
@@ -87,25 +131,58 @@
       }
     }
   }
+  function fail(err: unknown): void {
+    restart();
+    problem = errorMessage(err);
+  }
+  function choose(options: { value: string; label: string }[], work: (value: string) => Promise<void>): void {
+    picker = {
+      options,
+      pick: async (value) => {
+        const mine = round;
+        try {
+          await work(value);
+        } catch (err) {
+          if (mine === round) fail(err);
+        }
+      }
+    };
+  }
 
-  // --- Netflix
-  let views = $state.raw<Viewing[]>([]);
-  const profiles = $derived([...new Set(views.map((v) => v.profile))].filter(Boolean));
+  // --- Files: Netflix, Prime Video and others
   async function open(files: File[]): Promise<void> {
-    if (!files[0]) return;
+    if (!files.length) return;
     problem = null;
     try {
-      views = readActivity(await files[0].text());
-      if (profiles.length <= 1) await look(views);
+      const texts = await Promise.all(files.map((f) => f.text()));
+      const isNetflix = source === 'netflix';
+      const views = isNetflix ? texts.flatMap(readActivity) : [];
+      const read = isNetflix ? [] : texts.map(readFile);
+      const lines = read.flatMap((r) => r.rows);
+      const { found, shows } = collect(read.flatMap((r) => r.seen));
+      if (!views.length && !lines.length && !found.length && !shows.length) throw new Error('This file holds no titles that were watched.');
+      const people = [...new Set([...views, ...lines].map((v) => v.profile))].filter(Boolean);
+      const show = (who: string | null) => {
+        const isTheirs = (v: { profile: string }) => who === null || v.profile === who;
+        return look([...shows, ...groupViews(views.filter(isTheirs)), ...groupRows(lines.filter(isTheirs))], found);
+      };
+      if (people.length > 1) choose(people.map((p) => ({ value: p, label: p })), show);
+      else await show(null);
     } catch (err) {
       problem = errorMessage(err);
     }
   }
-  async function look(list: Viewing[]): Promise<void> {
+
+  async function look(shows: Show[], known: Found[] = []): Promise<void> {
     const mine = ++round;
+    link = null;
+    isLinking = false;
     step = 'looking';
-    rows = groupViews(list).map((show) => ({ key: `${show.kind} ${show.name}`, name: show.name, kind: show.kind, poster: null, note: show.kind === 'series' ? count(new Set(show.views.map((v) => `${v.season} ${v.episode}`)).size) : 'Film', on: false, found: null, show }));
-    await each(rows, async (row) => {
+    rows = [
+      ...known.map((f): Row => ({ key: `${f.kind}/${f.id}`, name: f.name, kind: f.kind, poster: f.poster, note: [f.inList && f.note !== 'In the library' ? 'In the library' : '', f.note].filter(Boolean).join(', '), on: true, found: f })),
+      ...shows.map((show, i): Row => ({ key: `${i} ${show.name}`, name: show.name, kind: show.kind, poster: null, note: !show.views.length ? (show.whole ? 'All episodes' : 'In the library') : show.kind === 'series' ? count(new Set(show.views.map((v) => `${v.season} ${v.number ?? ''} ${v.episode}`)).size) : 'Film', on: false, found: null, show }))
+    ];
+    await each(rows.filter((r) => r.show), async (row) => {
       const hits = await browseApi.search(row.name).catch(() => []);
       const hit = hits.find((h) => h.kind === row.kind && plain(h.name) === plain(row.name));
       if (hit) await take(row, hit);
@@ -116,15 +193,15 @@
 
   async function take(row: Row, hit: TitleSummary): Promise<void> {
     const show = row.show!;
-    const base = { kind: hit.kind, id: hit.id, name: hit.name, poster: hit.poster, inList: false };
+    const base = { kind: hit.kind, id: hit.id, name: hit.name, poster: hit.poster, inList: show.inList ?? false };
     const about = hit.name + (hit.year ? ` (${hit.year})` : '');
     try {
-      if (hit.kind === 'movie') row.found = { ...base, videos: [{ videoId: hit.id, watched: true, at: show.views[0]!.at }], note: '' };
+      if (hit.kind === 'movie') row.found = { ...base, videos: show.views.slice(0, 1).map((v) => ({ videoId: hit.id, watched: true, at: v.at })), note: '' };
       else {
         const { videos, counted, missing } = matchEpisodes(show.views, (await browseApi.title('series', hit.id)).episodes);
-        if (!videos.length) return;
-        row.found = { ...base, videos, note: '' };
-        row.note = [count(videos.length), counted ? `${counted} counted in the order you watched` : '', missing ? `${missing} not found` : ''].filter(Boolean).join(', ');
+        if (!videos.length && !base.inList && !show.whole) return;
+        row.found = { ...base, videos, late: show.whole ? wholeSeries(show.whole, videos) : undefined, note: '' };
+        row.note = [show.whole ? 'All episodes' : videos.length ? count(videos.length) : 'In the library', counted ? `${counted} counted in the order you watched` : '', missing ? `${missing} not found` : ''].filter(Boolean).join(', ');
       }
       if (row.kind === 'movie' || plain(about) !== plain(row.name)) row.note = row.kind === 'movie' ? about : `${about}, ${row.note}`;
       row.poster = hit.poster;
@@ -200,44 +277,56 @@
   </header>
 
   {#if step === 'choose'}
-    <div class="source"><Segmented items={[{ value: 'stremio', label: 'Stremio' }, { value: 'netflix', label: 'Netflix' }]} value={source} onchange={(v) => { restart(); isLinking = false; source = v; }} /></div>
-    <Swap key={`${source} ${link !== null} ${profiles.length > 1}`}>
-    {#if source === 'stremio'}
+    <div class="source"><Segmented items={SOURCES} value={source} onchange={(v) => { restart(); source = v; }} /></div>
+    <Swap key={`${source} ${link !== null} ${picker !== null}`}>
       <section>
-        <p>Takes over your library, where you stopped, and which films and episodes you have seen. You confirm it on the page of Stremio, so your password stays there.</p>
-        {#if link}
-          <div class="code">
-            <span>Your code</span>
-            <strong>{link.code}</strong>
-            <a class="u-btn u-btn-primary" href={link.link} target="_blank" rel="noopener noreferrer"><span class="u-btn-label">Confirm at Stremio</span></a>
-          </div>
-          <p class="quiet" role="status">Waiting for you to confirm. This page goes on by itself.</p>
-          <div><Button variant="ghost" onclick={() => { restart(); isLinking = false; }}>Cancel</Button></div>
-        {:else}
-          <div><Button variant="primary" loading={isLinking} onclick={() => void connect()}>Connect Stremio</Button></div>
-        {/if}
-      </section>
-    {:else}
-      <section>
-        <ol>
-          <li>Open <a href="https://www.netflix.com/viewingactivity" target="_blank" rel="noopener noreferrer">Viewing activity</a> at Netflix, with your profile.</li>
-          <li>Choose Download all at the end of the page.</li>
-          <li>Drop the file here. It is read on this device.</li>
-        </ol>
-        {#if profiles.length > 1}
-          <Select label="Whose list" placeholder="Choose a profile" options={profiles.map((p) => ({ value: p, label: p }))} value="" onchange={(p) => void look(views.filter((v) => v.profile === p))} />
-        {:else}
+        {#if picker}
+          <div class="who"><Select label="Whose list" placeholder="Choose a profile" options={picker.options} value="" onchange={(p) => void picker?.pick(p)} /></div>
+          <div><Button variant="ghost" onclick={restart}>Cancel</Button></div>
+        {:else if ACCOUNTS[source]}
+          <p>Takes over your library, where you stopped, and which films and episodes you have seen. You confirm it on the page of {ACCOUNTS[source]}, so your password stays there.</p>
+          {#if link}
+            <div class="code">
+              <span>Your code</span>
+              <strong>{link.code}</strong>
+              <a class="u-btn u-btn-primary" href={link.link} target="_blank" rel="noopener noreferrer"><span class="u-btn-label">Confirm at {ACCOUNTS[source]}</span></a>
+            </div>
+            <p class="quiet" role="status">Waiting for you to confirm. This page goes on by itself.</p>
+            <div><Button variant="ghost" onclick={restart}>Cancel</Button></div>
+          {:else}
+            <div><Button variant="primary" loading={isLinking} onclick={() => void connect()}>Connect {ACCOUNTS[source]}</Button></div>
+          {/if}
+        {:else if source === 'netflix'}
+          <ol>
+            <li>Open <a href="https://www.netflix.com/viewingactivity" target="_blank" rel="noopener noreferrer">Viewing activity</a> at Netflix, with your profile.</li>
+            <li>Choose Download all at the end of the page.</li>
+            <li>Drop the file here. It is read on this device.</li>
+          </ol>
           <FileDrop title="Drop the file here or" hint="NetflixViewingHistory.csv" accept=".csv,text/csv" multiple={false} onfiles={(files) => void open(files)} />
+          <p class="quiet">Netflix tells only names and days, not where you stopped. Titles are found by name, so some need your help.</p>
+        {:else if source === 'prime'}
+          <ol>
+            <li>Ask Amazon for <a href="https://www.amazon.de/hz/privacy-central/data-requests/preview.html" target="_blank" rel="noopener noreferrer">your data</a> and choose Prime Video. It can take some days until it is ready.</li>
+            <li>Unpack what you get and look for the file with your viewing history.</li>
+            <li>Drop the file here. It is read on this device.</li>
+          </ol>
+          <FileDrop title="Drop the file here or" hint="PrimeVideo.ViewingHistory.csv" accept={LISTS} multiple={false} onfiles={(files) => void open(files)} />
+          <p class="quiet">Lists of the Watch History Exporter for Prime Video work too. Titles are found by name, so some need your help.</p>
+        {:else}
+          <p>For Rakuten TV, Disney+ and all others. They offer no list to download, but you can write one yourself in any spreadsheet and save it as CSV.</p>
+          <pre>Title,Date,Season,Episode
+Dark,2025-03-14,1,2
+Inception,2025-03-20,,</pre>
+          <FileDrop title="Drop your lists here or" hint="CSV or JSON" accept={LISTS} multiple onfiles={(files) => void open(files)} />
+          <p class="quiet">Season and Episode may stay empty for films. The JSON files of Trakt work too.</p>
         {/if}
-        <p class="quiet">Netflix tells only names and days, not where you stopped. Titles are found by name, so some need your help.</p>
       </section>
-    {/if}
     </Swap>
     {#if problem}<p class="is-bad" role="alert" transition:reveal>{problem}</p>{/if}
   {:else if step === 'looking' || step === 'saving'}
     <section>
-      <p role="status">{step === 'looking' ? 'Looking for your titles' : 'Taking over'}: {done} of {total}</p>
-      <progress max={total || 1} value={done}></progress>
+      <p role="status">{!total ? 'Reading your account' : `${step === 'looking' ? 'Looking for your titles' : 'Taking over'}: ${done} of ${total}`}</p>
+      {#if total}<progress max={total} value={done}></progress>{/if}
       {#if step === 'looking'}<div><Button variant="ghost" onclick={restart}>Cancel</Button></div>{/if}
     </section>
   {:else if step === 'done'}
@@ -247,7 +336,7 @@
     </section>
     {#if failed.length}<ul>{#each failed as row (row.key)}<li>{@render entry(row)}</li>{/each}</ul>{/if}
   {:else if !rows.length}
-    <EmptyState align="start" title="Nothing to import" description="There are no films or series in this account.">{#snippet action()}<Button onclick={restart}>Back</Button>{/snippet}</EmptyState>
+    <EmptyState align="start" title="Nothing to import" description="There are no films or series in it.">{#snippet action()}<Button onclick={restart}>Back</Button>{/snippet}</EmptyState>
   {:else}
     <div class="bar">
       <Checkbox label="{chosen.length} of {ready.length} chosen" checked={isAll} onchange={(v) => ready.forEach((r) => (r.on = v))} />
@@ -298,7 +387,9 @@
   header p, .quiet, .text span { color: var(--ink-muted); }
   .quiet { font-size: 14px; line-height: 20px; }
   .is-bad, .text .is-bad { color: var(--danger); }
-  .source { width: 260px; }
+  .source { max-width: 100%; align-self: flex-start; }
+  .who { width: min(320px, 100%); }
+  pre { margin: 0; padding: var(--space-4); max-width: 620px; overflow-x: auto; border-radius: var(--radius-md); background: var(--bg-100); font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
   ol { display: grid; gap: var(--space-2); padding-left: var(--space-5); }
   ol a { color: var(--ink); text-underline-offset: 3px; }
   .code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
@@ -311,9 +402,9 @@
   .bar { position: sticky; top: var(--top-height); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-6); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); background: var(--bg-000); }
   .bar .acts { margin-left: auto; }
   ul { margin: 0; padding: 0; list-style: none; }
-  li { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) 0; }
-  li + li { border-top: 1px solid var(--line); }
-  li.wrap { flex-wrap: wrap; }
+  ul li { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) 0; }
+  ul li + li { border-top: 1px solid var(--line); }
+  ul li.wrap { flex-wrap: wrap; }
   label { flex: 1; display: flex; align-items: center; gap: var(--space-4); min-width: 0; cursor: pointer; }
   .box { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line-strong); }
   .box.is-on { background: var(--ink); color: var(--bg-000); }

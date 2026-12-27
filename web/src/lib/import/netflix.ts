@@ -14,12 +14,15 @@ export interface Viewing {
 export interface Show {
   kind: 'movie' | 'series';
   name: string;
+  inList?: boolean;
+  /** Day on which the whole series was marked as watched. */
+  whole?: string;
   /** Newest first. */
-  views: { season: number | null; episode: string; at: string }[];
+  views: { season: number | null; episode: string; at: string; /** Place in the season, where it is known. */ number?: number | null }[];
 }
 
 /** Rows of a CSV file; quotes may hold commas, quotes and line breaks. */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, separator = ','): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], cell = '', quoted = false;
   const src = text.replace(/^\uFEFF/, '');
@@ -32,7 +35,7 @@ export function parseCsv(text: string): string[][] {
         i++;
       } else quoted = false;
     } else if (c === '"') quoted = true;
-    else if (c === ',') {
+    else if (c === separator) {
       row.push(cell);
       cell = '';
     } else if (c === '\n' || c === '\r') {
@@ -138,25 +141,25 @@ export function matchEpisodes(views: Show['views'], episodes: Pick<Episode, 'vid
   for (const v of views) seasons.set(v.season, [...(seasons.get(v.season) ?? []), v]);
   for (const [season, seen] of seasons) {
     const all = episodes.filter((e) => (season === null ? e.season > 0 : e.season === season)).toSorted((a, b) => a.season - b.season || a.episode - b.episode);
-    const latest = new Map<string, string>();
+    const latest = new Map<string, { at: string; name: string; number: number | null }>();
     // Oldest first, so the order is the one in which they were seen.
-    for (const v of seen.toReversed()) latest.set(v.episode, v.at);
+    for (const v of seen.toReversed()) latest.set(`${v.number ?? ''} ${v.episode}`, { at: v.at, name: v.episode, number: v.number ?? null });
     const rest: string[] = [];
-    for (const [name, at] of latest) {
-      const number = NUMBERED.exec(name)?.[1];
-      const hit = all.find((e) => plain(e.name) === plain(name)) ?? (number && season !== null ? all.find((e) => e.episode === Number(number)) : undefined);
+    for (const { at, name, number: place } of latest.values()) {
+      const number = place ?? NUMBERED.exec(name)?.[1];
+      const hit = (plain(name) ? all.find((e) => plain(e.name) === plain(name)) : undefined) ?? (number && season !== null ? all.find((e) => e.episode === Number(number)) : undefined);
       if (hit) found.set(hit.videoId, at);
-      else rest.push(name);
+      else rest.push(at);
     }
     if (season === null) {
       missing += rest.length;
       continue;
     }
     const free = all.filter((e) => !found.has(e.videoId));
-    rest.forEach((name, i) => {
+    rest.forEach((at, i) => {
       const e = free[i];
       if (!e) return void missing++;
-      found.set(e.videoId, latest.get(name)!);
+      found.set(e.videoId, at);
       counted++;
     });
   }

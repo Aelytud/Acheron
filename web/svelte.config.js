@@ -15,6 +15,8 @@ const config = {
       'media-src': ['self', 'blob:'],
       // Trailers, loaded when somebody opens one.
       'frame-src': ['https://www.youtube-nocookie.com'],
+      // The import reads these accounts straight from the browser.
+      'connect-src': ['https://link.stremio.com', 'https://api.strem.io', 'https://api.nuvio.tv'],
       'worker-src': ['self', 'blob:']
     })
   }

@@ -228,6 +228,7 @@ r.get('/api/v1/search', async ({ query }) => {
   const q = (query.get('q') ?? '').toLowerCase();
   return { items: [...TITLES.movie, ...TITLES.series].filter((t) => t.name.toLowerCase().includes(q)) };
 });
+r.put('/api/v1/titles/:kind/:id/import', async ({ body }) => ({ saved: (body as { videos: unknown[] }).videos.length, kept: 0, unknown: 0 }));
 /** Pictures of other films stand for places of the video. */
 const scenes = (id: string) => {
   if (id === OWN('21')) return [];
