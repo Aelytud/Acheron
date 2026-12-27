@@ -5,7 +5,9 @@ use acheron_core::media::{
     TitleEdit, TitleExtra, TitleImage, TitleSummary,
 };
 use acheron_core::ports::Store;
-use acheron_core::user::{ApiToken, Opinion, Preferences, Progress, WatchlistEntry};
+use acheron_core::user::{
+    ApiToken, MAX_PEOPLE, Opinion, Person, Preferences, Progress, WatchlistEntry, person_key,
+};
 use acheron_core::{CoreError, CoreResult};
 use anyhow::Context as _;
 use async_trait::async_trait;
@@ -15,7 +17,7 @@ use sqlx::types::Json;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
-use crate::{local_file_id, micros};
+use crate::{local_file_id, micros, no_room};
 
 /// The schema comes from [`crate::MIGRATIONS`].
 #[derive(Clone)]
@@ -668,6 +670,94 @@ impl Store for PostgresStore {
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
+        tx.commit().await.map_err(db_error)
+    }
+
+    async fn people(&self, subject: &str) -> CoreResult<Vec<Person>> {
+        let rows = sqlx::query(
+            "SELECT id, name, color FROM people WHERE subject = $1 ORDER BY created_at, id",
+        )
+        .bind(subject)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter()
+            .map(|row| {
+                let color: i16 = row.try_get("color").map_err(db_error)?;
+                Ok(Person {
+                    id: row.try_get("id").map_err(db_error)?,
+                    name: row.try_get("name").map_err(db_error)?,
+                    color: u8::try_from(color).unwrap_or_default(),
+                })
+            })
+            .collect()
+    }
+
+    async fn save_person(&self, subject: &str, person: &Person) -> CoreResult<()> {
+        let mut tx = self.pool.begin().await.map_err(db_error)?;
+        // Two at once would both see the last free place.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 7))")
+            .bind(subject)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        let others: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM people WHERE subject = $1 AND id <> $2 AND id <> $3",
+        )
+        .bind(subject)
+        .bind(person.id)
+        .bind(Uuid::nil())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        let is_known: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM people WHERE subject = $1 AND id = $2)",
+        )
+        .bind(subject)
+        .bind(person.id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        let others = usize::try_from(others).unwrap_or(usize::MAX);
+        if !is_known && !person.id.is_nil() && others >= MAX_PEOPLE - 1 {
+            return Err(no_room());
+        }
+        sqlx::query(
+            "INSERT INTO people (subject, id, name, color) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (subject, id) DO UPDATE SET name = EXCLUDED.name, color = EXCLUDED.color",
+        )
+        .bind(subject)
+        .bind(person.id)
+        .bind(&person.name)
+        .bind(i16::from(person.color))
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        tx.commit().await.map_err(db_error)
+    }
+
+    async fn remove_person(&self, subject: &str, id: Uuid) -> CoreResult<()> {
+        let key = person_key(subject, id);
+        let mut tx = self.pool.begin().await.map_err(db_error)?;
+        for delete in [
+            "DELETE FROM progress WHERE subject = $1",
+            "DELETE FROM hidden_titles WHERE subject = $1",
+            "DELETE FROM watchlist WHERE subject = $1",
+            "DELETE FROM preferences WHERE subject = $1",
+            "DELETE FROM opinions WHERE subject = $1",
+        ] {
+            sqlx::query(delete)
+                .bind(&key)
+                .execute(&mut *tx)
+                .await
+                .map_err(db_error)?;
+        }
+        sqlx::query("DELETE FROM people WHERE subject = $1 AND id = $2")
+            .bind(subject)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
         tx.commit().await.map_err(db_error)
     }
 

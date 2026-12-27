@@ -1,4 +1,9 @@
-const KEY = 'acheron:recent-searches';
+import { chosenPerson } from './person-cookie.js';
+
+const FIRST = '00000000-0000-0000-0000-000000000000';
+const person = chosenPerson() ?? FIRST;
+/** The page starts anew when the person changes. */
+const KEY = person === FIRST ? 'acheron:recent-searches' : `acheron:recent-searches:${person}`;
 const MAX = 8;
 
 function read(): string[] {

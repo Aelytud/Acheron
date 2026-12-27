@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { AccountPanel, Icon, Kbd, type MenuItem } from '@aelytud/kronos-ui';
+  import { people } from '$lib/state/people.svelte.js';
   import { rights } from '$lib/state/rights.svelte.js';
   import { session } from '$lib/state/session.svelte.js';
 
@@ -23,9 +24,11 @@
     ...(rights.library ? [{ label: 'Library', href: '/library', on: path === '/library' }] : [])
   ]);
 
+  const several = $derived(people.list.length > 1);
   const to = (href: string) => (): void => void goto(href);
   const menu = $derived<MenuItem[]>([
     { separator: true },
+    { label: several ? 'Switch person' : 'Add people', onSelect: to(`/people?return_to=${encodeURIComponent(path)}`) },
     { label: 'History', onSelect: to('/history') },
     // The phone's tab bar has no room for it.
     ...(rights.library ? [{ label: 'Library', onSelect: to('/library') }] : []),
@@ -58,8 +61,9 @@
   </a>
   <AccountPanel
     placement="topbar"
-    name={session.name || 'Signed in'}
-    email={session.user?.email ?? undefined}
+    name={(several && people.current?.name) || session.name || 'Signed in'}
+    sub={several ? session.name : undefined}
+    email={several ? undefined : (session.user?.email ?? undefined)}
     items={menu}
   />
 </header>

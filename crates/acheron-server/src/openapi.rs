@@ -16,6 +16,9 @@ const TYPES: &[(&str, &str)] = &[
         "name: string, version: string, sourcesConfigured: bool, libraryConfigured: bool, \
          catalog: bool, library: bool",
     ),
+    ("Person", "id: uuid, name: string, color: int"),
+    ("EditPerson", "name: string, color: int"),
+    ("People", "items: Person[], current: uuid, max: int"),
     (
         "SharedFolder",
         "folder: string, files: int, groups: string[]",

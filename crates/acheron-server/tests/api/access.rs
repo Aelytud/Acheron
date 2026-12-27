@@ -103,6 +103,20 @@ fn endpoints() -> Vec<(Method, String, Option<Value>, Option<&'static str>)> {
         get("/history"),
         (Method::DELETE, "/history/tt1".into(), None, None),
         get("/preferences"),
+        get("/people"),
+        (
+            Method::POST,
+            "/people".into(),
+            Some(json!({ "name": "Kim", "color": 1 })),
+            None,
+        ),
+        (
+            Method::PUT,
+            format!("/people/{id}"),
+            Some(json!({ "name": "Kim", "color": 1 })),
+            None,
+        ),
+        (Method::DELETE, format!("/people/{id}"), None, None),
         (Method::PUT, "/preferences".into(), Some(json!({})), None),
         (
             Method::GET,

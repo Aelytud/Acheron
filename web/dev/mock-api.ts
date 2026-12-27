@@ -167,6 +167,19 @@ r.get('/api/v1/auth/me', () =>
   mood === 'viewer' || mood === 'folder' ? devUser({ roles: [], groups: ['family'], permissions: mood === 'folder' ? [] : ['media.watch'] }) : devUser()
 );
 authRoutes(r);
+const FIRST = '00000000-0000-0000-0000-000000000000';
+let persons = [{ id: FIRST, name: 'Robin', color: 0 }];
+r.get('/api/v1/people', ({ cookie }) => ({ items: persons, current: persons.find((p) => cookie.includes(`acheron_person=${p.id}`))?.id ?? FIRST, max: 6 }));
+r.post('/api/v1/people', ({ body }) => {
+  const person = { ...(body as { name: string; color: number }), id: crypto.randomUUID() };
+  persons.push(person);
+  return person;
+});
+r.put('/api/v1/people/:id', ({ params, body }) => {
+  persons = persons.map((p) => (p.id === params.id ? { ...p, ...(body as { name: string; color: number }) } : p));
+  return persons.find((p) => p.id === params.id);
+});
+r.delete('/api/v1/people/:id', ({ params }) => void (persons = persons.filter((p) => p.id !== params.id)));
 r.get('/api/v1/instance', () => ({ name: 'Acheron', version: '0.2.4', sourcesConfigured: true, libraryConfigured: mood !== 'empty', catalog: mood !== 'folder', library: mood !== 'viewer' }));
 r.get('/api/v1/status', () => ({
   aiostreams: { configured: true, ok: true, version: '2.38.1', error: null },

@@ -6,13 +6,15 @@ use acheron_core::media::{
     FileScenes, ImageInfo, ImageSlot, LibraryFile, TitleEdit, TitleExtra, TitleImage, TitleSummary,
 };
 use acheron_core::ports::Store;
-use acheron_core::user::{ApiToken, Opinion, Preferences, Progress, WatchlistEntry};
+use acheron_core::user::{
+    ApiToken, MAX_PEOPLE, Opinion, Person, Preferences, Progress, WatchlistEntry, person_key,
+};
 use acheron_core::{CoreError, CoreResult};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::{local_file_id, micros};
+use crate::{local_file_id, micros, no_room};
 
 /// Keeps everything in memory; lost on restart.
 #[derive(Default)]
@@ -26,6 +28,7 @@ struct State {
     files: BTreeMap<Uuid, LibraryFile>,
     tokens: Vec<StoredToken>,
     folder_groups: BTreeSet<(String, String)>,
+    people: HashMap<String, Vec<Person>>,
     edits: BTreeMap<String, TitleEdit>,
     images: BTreeMap<(String, ImageSlot), TitleImage>,
     scenes: BTreeMap<Uuid, (FileScenes, Vec<Vec<u8>>)>,
@@ -430,6 +433,39 @@ impl Store for MemoryStore {
         state.folder_groups.retain(|(known, _)| known != folder);
         let new = groups.iter().map(|g| (folder.to_owned(), g.clone()));
         state.folder_groups.extend(new);
+        Ok(())
+    }
+
+    async fn people(&self, subject: &str) -> CoreResult<Vec<Person>> {
+        Ok(self
+            .state()
+            .people
+            .get(subject)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    async fn save_person(&self, subject: &str, person: &Person) -> CoreResult<()> {
+        let mut state = self.state();
+        let people = state.people.entry(subject.to_owned()).or_default();
+        if let Some(known) = people.iter_mut().find(|p| p.id == person.id) {
+            *known = person.clone();
+            return Ok(());
+        }
+        let others = people.iter().filter(|p| !p.id.is_nil()).count();
+        if !person.id.is_nil() && others + 1 >= MAX_PEOPLE {
+            return Err(no_room());
+        }
+        people.push(person.clone());
+        Ok(())
+    }
+
+    async fn remove_person(&self, subject: &str, id: Uuid) -> CoreResult<()> {
+        let mut state = self.state();
+        if let Some(people) = state.people.get_mut(subject) {
+            people.retain(|p| p.id != id);
+        }
+        state.users.remove(&person_key(subject, id));
         Ok(())
     }
 

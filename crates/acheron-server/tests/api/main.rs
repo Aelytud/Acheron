@@ -6,6 +6,7 @@ mod browse;
 mod extras;
 mod library;
 mod openapi;
+mod people;
 mod personal;
 mod playback;
 mod support;

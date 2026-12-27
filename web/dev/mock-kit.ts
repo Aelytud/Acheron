@@ -13,6 +13,7 @@ export interface Ctx {
   params: Params;
   query: URLSearchParams;
   body: any;
+  cookie: string;
 }
 export type Handler = (ctx: Ctx) => unknown | Promise<unknown>;
 
@@ -53,7 +54,7 @@ export class MockRouter {
       r.keys.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1] ?? '')));
       const body = method === 'GET' || method === 'DELETE' ? undefined : await readBody(req);
       try {
-        const out = await r.handler({ params, query: url.searchParams, body });
+        const out = await r.handler({ params, query: url.searchParams, body, cookie: req.headers.cookie ?? '' });
         if (out === undefined || out === null) {
           res.statusCode = 204;
           res.end();

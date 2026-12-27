@@ -1,9 +1,32 @@
-//! State of a person: progress, watchlist, preferences. Keyed by `Principal::subject`.
+//! State of a person: progress, watchlist, preferences. Keyed by [`person_key`].
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::media::{MediaKind, TitleSummary};
+
+/// People that one account can hold, the first one included.
+pub const MAX_PEOPLE: usize = 6;
+/// Colours to choose from; the web app knows how they look.
+pub const PERSON_COLORS: u8 = 6;
+
+/// One of the people behind an account. The first one has the nil id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Person {
+    pub id: uuid::Uuid,
+    pub name: String,
+    pub color: u8,
+}
+
+/// Under which user the state of a person is stored; the first one has that of the account.
+pub fn person_key(subject: &str, person: uuid::Uuid) -> String {
+    if person.is_nil() {
+        subject.to_owned()
+    } else {
+        format!("{subject}/person/{person}")
+    }
+}
 
 /// Share of a title after which it counts as watched.
 pub const WATCHED_AT: f64 = 0.92;

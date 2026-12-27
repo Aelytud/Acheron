@@ -126,7 +126,7 @@ impl Opening<'_> {
             })?,
         };
         let request = PlaybackRequest {
-            owner: self.viewer.id().to_owned(),
+            owner: self.viewer.account().to_owned(),
             input,
             announced_bytes: source.info.size_bytes,
             external_subtitles: source.subtitles.clone(),
@@ -322,7 +322,8 @@ pub async fn open(
     };
 
     let playing = Arc::new(Playing {
-        owner: viewer.id().to_owned(),
+        owner: viewer.account().to_owned(),
+        person: viewer.id().to_owned(),
         title: PlayingTitle::new(
             body.kind,
             &body.title_id,

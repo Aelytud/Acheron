@@ -32,3 +32,8 @@ fn micros(time: DateTime<Utc>) -> DateTime<Utc> {
 fn local_file_id(title_id: &str) -> Option<Uuid> {
     title_id.strip_prefix(LOCAL_PREFIX)?.parse().ok()
 }
+
+fn no_room() -> acheron_core::CoreError {
+    let max = acheron_core::user::MAX_PEOPLE;
+    acheron_core::CoreError::Conflict(format!("There is room for {max} people"))
+}

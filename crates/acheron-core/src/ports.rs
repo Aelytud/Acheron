@@ -13,7 +13,7 @@ use crate::playback::{
     Canvas, Frame, FrameShape, Look, MediaFacts, PlaybackInput, PlaybackRequest, SessionInfo, Shot,
 };
 use crate::stream::{ResolvedStream, StreamList};
-use crate::user::{ApiToken, Opinion, Preferences, Progress, WatchlistEntry};
+use crate::user::{ApiToken, Opinion, Person, Preferences, Progress, WatchlistEntry};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
@@ -203,6 +203,14 @@ pub trait Store: Send + Sync {
     /// Folders that at least one of the groups may see.
     async fn folders_of(&self, groups: &[String]) -> CoreResult<Vec<String>>;
     async fn save_folder_groups(&self, folder: &str, groups: &[String]) -> CoreResult<()>;
+
+    /// The stored people of an account, oldest first. The first person is among them only if it
+    /// was changed.
+    async fn people(&self, subject: &str) -> CoreResult<Vec<Person>>;
+    /// Adds or changes one. A conflict once there are [`crate::user::MAX_PEOPLE`].
+    async fn save_person(&self, subject: &str, person: &Person) -> CoreResult<()>;
+    /// With everything that is stored for the person.
+    async fn remove_person(&self, subject: &str, id: Uuid) -> CoreResult<()>;
 
     async fn opinions(&self, user: &str) -> CoreResult<Vec<Opinion>>;
     async fn save_opinion(&self, user: &str, opinion: &Opinion) -> CoreResult<()>;

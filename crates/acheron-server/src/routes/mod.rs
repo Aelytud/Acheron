@@ -8,6 +8,7 @@ mod home;
 mod imports;
 mod library;
 mod opening;
+mod people;
 mod playback;
 mod preferences;
 mod system;
@@ -147,6 +148,19 @@ pub fn endpoints() -> Vec<Endpoint> {
         )
         .needs(SYSTEM_READ)
         .returns("Status"),
+        Endpoint::get("/people", "The people behind the account", people::list).returns("People"),
+        Endpoint::post("/people", "Add a person", people::add)
+            .body("EditPerson")
+            .returns("Person")
+            .status(StatusCode::CREATED),
+        Endpoint::put("/people/{id}", "Change a person", people::edit)
+            .body("EditPerson")
+            .returns("Person"),
+        Endpoint::delete(
+            "/people/{id}",
+            "Remove a person with everything they watched and saved",
+            people::remove,
+        ),
         Endpoint::get("/home", "Home page", home::home).returns("Home"),
         Endpoint::get(
             "/home/rows/{id}",

@@ -4,12 +4,14 @@ use std::collections::HashSet;
 
 use acheron_core::access::{LIBRARY_READ, WATCH};
 use acheron_core::media::LibraryFile;
+use acheron_core::user::person_key;
 use acheron_core::{CoreResult, language};
 use axum::extract::FromRequestParts;
-use axum::http::header::ACCEPT_LANGUAGE;
+use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::request::Parts;
 use kronos_auth::Principal;
 use kronos_http::ApiResult;
+use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -27,7 +29,17 @@ enum Reads {
 /// A signed-in person with `media.watch`, the base permission of every endpoint, or with a folder
 /// of the library shared with one of their groups. The latter sees that folder and no catalog.
 #[derive(Debug, Clone)]
-pub struct Viewer(pub Principal, Option<String>, Reads);
+pub struct Viewer(pub Principal, Option<String>, Reads, Watching);
+
+/// Who of the account watches.
+#[derive(Debug, Clone)]
+struct Watching {
+    person: Uuid,
+    key: String,
+}
+
+/// Cookie with the id of the person, set by the web app.
+const PERSON_COOKIE: &str = "acheron_person";
 
 /// Which titles a person may see in lists.
 pub struct Seen {
@@ -51,7 +63,18 @@ impl Seen {
 impl Viewer {
     /// Key of everything stored for the person.
     pub fn id(&self) -> &str {
+        &self.3.key
+    }
+
+    /// Key of what belongs to the account and not to one of its people, such as tokens. Playback
+    /// as well: it goes on while another tab changes the person.
+    pub fn account(&self) -> &str {
         &self.0.subject
+    }
+
+    /// Nil for the first person of the account.
+    pub fn person(&self) -> Uuid {
+        self.3.person
     }
 
     /// Language of the account, else the first one of the browser.
@@ -121,6 +144,20 @@ impl Viewer {
     }
 }
 
+/// `None` for the first person. Whether the account has this one is for the store to say.
+fn chosen_person(parts: &Parts) -> Option<Uuid> {
+    parts
+        .headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(name, _)| *name == PERSON_COOKIE)
+        .and_then(|(_, id)| id.parse().ok())
+        .filter(|id: &Uuid| !id.is_nil())
+}
+
 fn is_inside(file: &LibraryFile, shared: &str) -> bool {
     let Some(rest) = shared.strip_prefix(file.folder.as_str()) else {
         return false;
@@ -161,7 +198,16 @@ impl FromRequestParts<AppState> for Viewer {
             .get(ACCEPT_LANGUAGE)
             .and_then(|v| v.to_str().ok())
             .map(ToOwned::to_owned);
-        Ok(Self(principal, browser, reads))
+        let person = match chosen_person(parts) {
+            Some(id) => {
+                let people = state.store.people(&principal.subject).await?;
+                people.iter().map(|p| p.id).find(|known| *known == id)
+            }
+            None => None,
+        }
+        .unwrap_or_default();
+        let key = person_key(&principal.subject, person);
+        Ok(Self(principal, browser, reads, Watching { person, key }))
     }
 }
 

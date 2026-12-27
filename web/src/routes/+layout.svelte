@@ -6,6 +6,7 @@
   import { onMount, type Snippet } from 'svelte';
   import TabBar from '$lib/components/TabBar.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
+  import { people } from '$lib/state/people.svelte.js';
   import { rights } from '$lib/state/rights.svelte.js';
 
   /*
@@ -15,7 +16,7 @@
   let { children }: { children: Snippet } = $props();
 
   const path = $derived(page.url.pathname);
-  const bare = $derived(path.startsWith('/login') || path.startsWith('/watch/'));
+  const bare = $derived(path.startsWith('/login') || path === '/people' || path.startsWith('/watch/'));
   /** Settings and administration stay plain, as in the other apps. */
   const plain = $derived(['/settings', '/access', '/tokens'].some((p) => path.startsWith(p)));
   let shortcuts = $state(false);
@@ -46,6 +47,7 @@
   onNavigate(pageTransition);
 </script>
 
+<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && !bare && people.isStale && location.reload()} />
 <svelte:head><title>Acheron</title></svelte:head>
 
 {#if bare}

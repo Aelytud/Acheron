@@ -11,7 +11,9 @@ use acheron_core::media::{
     TitleImage, TitleSummary,
 };
 use acheron_core::ports::Store;
-use acheron_core::user::{ApiToken, Opinion, Preferences, Progress, SubtitleMode};
+use acheron_core::user::{
+    ApiToken, Opinion, Person, Preferences, Progress, SubtitleMode, person_key,
+};
 use acheron_core::{CoreError, CoreResult};
 use acheron_db::{MIGRATIONS, MemoryStore, PostgresRbacStore, PostgresStore};
 use chrono::{DateTime, Duration, TimeZone, Utc};
@@ -92,6 +94,7 @@ contract!(
     scenes,
     opinions,
     folder_groups,
+    people,
     tokens,
     token_scopes_round_trip,
 );
@@ -663,6 +666,43 @@ async fn folder_groups(store: &dyn Store) {
     assert_eq!(of(&[]).await, Vec::<String>::new());
     save("Media/A", &[]).await;
     assert_eq!(of(&["club", "family"]).await, ["Media/B"]);
+}
+
+async fn people(store: &dyn Store) {
+    let person = |id: u128, name: &str| Person {
+        id: Uuid::from_u128(id),
+        name: name.into(),
+        color: 2,
+    };
+    assert_eq!(store.people("anna").await.unwrap(), []);
+    for id in 1..6 {
+        let added = person(id, "Kim");
+        store.save_person("anna", &added).await.unwrap();
+    }
+    let full = store.save_person("anna", &person(6, "Kim")).await;
+    assert!(matches!(full, Err(CoreError::Conflict(_))));
+    // The first one has a place of its own, and a full account can still be changed.
+    store.save_person("anna", &person(0, "Me")).await.unwrap();
+    store.save_person("anna", &person(3, "Alex")).await.unwrap();
+    store.save_person("ben", &person(9, "Ben")).await.unwrap();
+    let known = store.people("anna").await.unwrap();
+    assert_eq!(known.len(), 6);
+    assert!(known.contains(&person(3, "Alex")) && known.contains(&person(0, "Me")));
+
+    let key = person_key("anna", Uuid::from_u128(3));
+    for user in ["anna", &key] {
+        let seen = episode("tt1", 1, 1, at(0));
+        store.save_progress(user, &seen).await.unwrap();
+    }
+    store
+        .remove_person("anna", Uuid::from_u128(3))
+        .await
+        .unwrap();
+    assert_eq!(store.title_progress(&key, "tt1").await.unwrap(), []);
+    assert_eq!(store.title_progress("anna", "tt1").await.unwrap().len(), 1);
+    assert_eq!(store.people("anna").await.unwrap().len(), 5);
+    assert_eq!(store.people("ben").await.unwrap().len(), 1);
+    store.save_person("anna", &person(6, "Kim")).await.unwrap();
 }
 
 async fn opinions(store: &dyn Store) {

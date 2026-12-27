@@ -70,7 +70,10 @@ impl PlayingTitle {
 
 #[derive(Debug)]
 pub struct Playing {
+    /// The account.
     pub owner: String,
+    /// Whose place is saved, also if someone else is chosen meanwhile.
+    pub person: String,
     pub title: PlayingTitle,
     pub stream: StreamInfo,
     pub next_episode: Option<Episode>,

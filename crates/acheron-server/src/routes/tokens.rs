@@ -61,7 +61,7 @@ pub struct TokenList {
 }
 
 pub async fn list(viewer: Viewer, State(state): State<AppState>) -> AppResult<Json<TokenList>> {
-    let tokens = state.store.list_tokens(viewer.id()).await?;
+    let tokens = state.store.list_tokens(viewer.account()).await?;
     Ok(Json(TokenList {
         tokens: tokens
             .into_iter()
@@ -129,7 +129,7 @@ pub async fn create(
         serde_json::to_value(TokenOwner::new(&viewer.0, scopes)).map_err(ApiError::internal)?;
     state
         .store
-        .create_token(viewer.id(), &stored, &hash, &owner)
+        .create_token(viewer.account(), &stored, &hash, &owner)
         .await?;
     let record = TokenRecord::new(stored, &viewer.0);
     Ok((StatusCode::CREATED, Json(CreatedToken { token, record })))
@@ -156,6 +156,6 @@ pub async fn remove(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
-    state.store.delete_token(viewer.id(), id).await?;
+    state.store.delete_token(viewer.account(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

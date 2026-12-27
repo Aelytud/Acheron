@@ -119,10 +119,10 @@ pub async fn session(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<PlaybackSession>> {
-    let session = state.player.info(viewer.id(), id).await?;
+    let session = state.player.info(viewer.account(), id).await?;
     let playing = state
         .sessions
-        .get(viewer.id(), id)
+        .get(viewer.account(), id)
         .ok_or_else(unknown_session)?;
     Ok(Json(PlaybackSession::new(session, &playing)))
 }
@@ -134,7 +134,7 @@ pub async fn close(
 ) -> AppResult<StatusCode> {
     // What is played stays known until the next session opens: a browser that leaves sends its
     // last position and this request side by side, in any order.
-    state.player.close(viewer.id(), id).await?;
+    state.player.close(viewer.account(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -156,11 +156,11 @@ pub async fn progress(
     check_secs("durationSecs", body.duration_secs)?;
     let playing = state
         .sessions
-        .get(viewer.id(), id)
+        .get(viewer.account(), id)
         .ok_or_else(unknown_session)?;
     // Saved first: the last report of a player may arrive after its session has ended.
-    save(&state, viewer.id(), &playing, &body).await?;
-    state.player.touch(viewer.id(), id).await?;
+    save(&state, &playing.person, &playing, &body).await?;
+    state.player.touch(viewer.account(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -216,7 +216,7 @@ pub async fn file(
     headers: HeaderMap,
 ) -> AppResult<Response> {
     let range = headers.get(RANGE).and_then(|v| v.to_str().ok());
-    let body = state.player.file(viewer.id(), id, range).await?;
+    let body = state.player.file(viewer.account(), id, range).await?;
     media::respond(body, media::NEVER)
 }
 
@@ -234,7 +234,7 @@ pub async fn hls(
     } else {
         media::SHORT
     };
-    let body = state.player.hls(viewer.id(), id, &name).await?;
+    let body = state.player.hls(viewer.account(), id, &name).await?;
     media::respond(body, cache)
 }
 
@@ -243,7 +243,7 @@ pub async fn subtitle(
     State(state): State<AppState>,
     Path((id, track)): Path<(Uuid, u32)>,
 ) -> AppResult<Response> {
-    let text = state.player.subtitle(viewer.id(), id, track).await?;
+    let text = state.player.subtitle(viewer.account(), id, track).await?;
     Ok((
         [
             (CONTENT_TYPE, "text/vtt; charset=utf-8"),
