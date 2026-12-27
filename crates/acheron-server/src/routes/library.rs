@@ -49,7 +49,7 @@ pub async fn files(
     Ok(Json(Items { items }))
 }
 
-/// A folder of the library, or a directory directly in it, and the groups it is shared with.
+/// A folder of the library, or a directory at any depth in it, and the groups it is shared with.
 #[derive(Debug, Default, Serialize)]
 pub struct SharedFolder {
     folder: String,
@@ -64,9 +64,9 @@ pub async fn folders(
     viewer.require(RBAC_READ)?;
     let mut found: BTreeMap<String, SharedFolder> = BTreeMap::new();
     for file in state.store.library_files().await? {
-        let directory = file.path.split_once('/').map(|(first, _)| first);
-        let inside = directory.map(|d| format!("{}/{d}", file.folder));
-        for folder in std::iter::once(file.folder).chain(inside) {
+        let inside = file.path.match_indices('/');
+        let inside = inside.map(|(end, _)| format!("{}/{}", file.folder, &file.path[..end]));
+        for folder in std::iter::once(file.folder.clone()).chain(inside) {
             found.entry(folder).or_default().files += 1;
         }
     }

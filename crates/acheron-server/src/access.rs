@@ -19,7 +19,7 @@ use crate::titles::{is_local, local_id, shown_id};
 #[derive(Debug, Clone)]
 enum Reads {
     Nothing,
-    /// Only these, as `folder/first directory` or a whole folder.
+    /// Only these, as `folder/directory` at any depth or a whole folder.
     Folders(Vec<String>),
     All,
 }
@@ -188,6 +188,8 @@ mod tests {
             ("Media", "ATG/Trailer.mp4", "Media/ATG", true),
             ("Media", "ATG/2025/Trailer.mp4", "Media/ATG", true),
             ("Media", "ATG/Trailer.mp4", "Media", true),
+            ("Media", "Movies/ATG/Trailer.mp4", "Media/Movies/ATG", true),
+            ("Media", "Movies/Trailer.mp4", "Media/Movies/ATG", false),
             ("Media", "ATG 2/Trailer.mp4", "Media/ATG", false),
             ("Media", "ATG.mp4", "Media/ATG", false),
             ("Media", "Movies/ATG/Trailer.mp4", "Media/ATG", false),

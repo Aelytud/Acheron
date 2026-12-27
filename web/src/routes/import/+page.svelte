@@ -172,6 +172,7 @@
     }
   }
   onMount(() => void receive());
+  let isHinting = $state(false);
   async function copyMark(): Promise<void> {
     try {
       await navigator.clipboard.writeText(mark);
@@ -344,12 +345,19 @@
         {:else if source === 'aniworld'}
           <p>A bookmark reads your history and your lists there and brings them here. Your password stays with them.</p>
           <ol>
-            <li>Drag this button into the bookmarks bar, once: <a class="u-btn u-btn-secondary mark" href={mark} onclick={(e) => e.preventDefault()} draggable="true"><span class="u-btn-label">Collect for Acheron</span></a></li>
+            <li>Only the first time: put this button into the bookmarks bar, the line below the address of your browser. Is there no such line? Press Ctrl+Shift+B, on a Mac Cmd+Shift+B.
+              <div class="browser" aria-hidden="true">
+                <div class="line"><i></i><i></i><i></i><span>{page.url.host}</span></div>
+                <div class="line marks"><span class="spot">Drop it here</span><b></b><b></b></div>
+              </div>
+              <span class="pull"><a class="u-btn u-btn-primary mark" href={mark} onclick={(e) => { e.preventDefault(); isHinting = true; }} draggable="true"><span class="u-btn-label">Collect for Acheron</span></a><span>Hold it with the mouse, pull it up onto that line and let go.</span></span>
+              {#if isHinting}<p class="quiet" role="status" transition:reveal>Clicking does nothing here. Keep the mouse button down and pull it up to the bookmarks.</p>{/if}
+            </li>
             <li>Open your history and sign in there.
               <span class="sites"><a class="u-btn u-btn-secondary" href="https://aniworld.to/account/watch-history" target="_blank" rel="noopener noreferrer"><span class="u-btn-label">Open AniWorld</span></a><a class="u-btn u-btn-secondary" href="https://s.to/account/watch-history" target="_blank" rel="noopener noreferrer"><span class="u-btn-label">Open SerienStream</span></a></span></li>
-            <li>Click the bookmark there, then Send to Acheron.</li>
+            <li>On that page, click Collect for Acheron in your bookmarks bar. When it is done, click Send to Acheron.</li>
           </ol>
-          <p class="quiet">No bookmarks bar? Press Ctrl+Shift+B, on a Mac Cmd+Shift+B. Or <button type="button" class="plain" onclick={() => void copyMark()}>copy the bookmark</button> and save it as the address of a new one.</p>
+          <p class="quiet">Pulling does not work? <button type="button" class="plain" onclick={() => void copyMark()}>Copy the bookmark</button>, make a new one by hand and paste it as its address.</p>
           <FileDrop title="Saved a file there instead? Drop it here or" hint="acheron-aniworld.to.json, in your downloads" accept=".json,application/json" multiple onfiles={(files) => void open(files)} />
           <p class="quiet">This needs a computer. Some series are divided into other seasons there, so look at the numbers before you import.</p>
         {:else if source === 'prime'}
@@ -440,7 +448,15 @@ Inception,2025-03-20,,</pre>
   pre { margin: 0; padding: var(--space-4); max-width: 620px; overflow-x: auto; border-radius: var(--radius-md); background: var(--bg-100); font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
   ol { display: grid; gap: var(--space-2); list-style: decimal; padding-left: var(--space-5); }
   ol a { color: var(--ink); text-underline-offset: 3px; }
-  ol .mark { margin-left: var(--space-1); vertical-align: middle; text-decoration: none; cursor: grab; }
+  ol .mark { color: white; text-decoration: none; cursor: grab; }
+  .browser { max-width: 420px; margin: var(--space-3) 0; overflow: hidden; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; line-height: 20px; color: var(--ink-muted); }
+  .line { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+  .line i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+  .line i + span { flex: 1; margin-left: var(--space-2); padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--bg-100); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .marks { border-top: 1px solid var(--line); }
+  .marks b { width: 56px; height: 8px; border-radius: var(--radius-sm); background: var(--line); }
+  .spot { padding: 0 var(--space-3); border: 1px dashed var(--ink); border-radius: var(--radius-sm); color: var(--ink); }
+  .pull { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
   .sites { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
   .sites a { text-decoration: none; }
   .plain { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

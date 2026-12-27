@@ -431,6 +431,7 @@ async fn folders_are_offered_with_their_groups() {
         json!([
             { "folder": "Media", "files": 3, "groups": [] },
             { "folder": "Media/Club", "files": 2, "groups": ["grp-acheron-club"] },
+            { "folder": "Media/Club/2025", "files": 1, "groups": [] },
             { "folder": "Media/Gone", "files": 0, "groups": ["grp-acheron-club"] },
         ])
     );
