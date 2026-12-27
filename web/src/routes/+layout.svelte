@@ -1,7 +1,7 @@
 <script lang="ts">
   import '../app.css';
-  import { goto, onNavigate } from '$app/navigation';
-  import { page } from '$app/state';
+  import { beforeNavigate, goto, onNavigate } from '$app/navigation';
+  import { page, updated } from '$app/state';
   import { AsciiLayer, ShortcutHelp, ToastViewport, initKronosTheme, installKeyNav, pageTransition, registerHotkey } from '@aelytud/kronos-ui';
   import { onMount, type Snippet } from 'svelte';
   import TabBar from '$lib/components/TabBar.svelte';
@@ -45,6 +45,11 @@
     return () => offs.forEach((off) => off());
   });
 
+  // A tab from before a release loads the new version with the next page. Never out of the player:
+  // the next episode would lose the fullscreen.
+  beforeNavigate(({ willUnload, from, to }) => {
+    if (updated.current && !willUnload && to && !from?.url.pathname.startsWith('/watch/')) location.href = to.url.href;
+  });
   onNavigate(pageTransition);
 </script>
 

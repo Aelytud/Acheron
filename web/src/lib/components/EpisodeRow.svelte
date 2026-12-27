@@ -50,14 +50,15 @@
     <a class="main" href={watchHref('series', titleId, episode.videoId)}>{@render body()}</a>
     <div class="acts">
       <Button
-        variant="ghost"
+        size="sm"
+        variant={watched ? 'ghost' : 'secondary'}
         icon={watched ? 'check-circle' : 'check'}
-        label={watched ? `Episode ${episode.episode}: mark as not watched` : `Episode ${episode.episode}: mark as watched`}
-        tooltip={watched ? 'Mark as not watched' : 'Mark as watched'}
+        aria-label={watched ? `Episode ${episode.episode}: mark as not watched` : `Episode ${episode.episode}: mark as watched`}
+        tooltip={watched ? 'Mark as not watched' : undefined}
         aria-pressed={watched}
         loading={busy}
         onclick={() => onwatched(!watched)}
-      />
+      >{watched ? 'Watched' : 'Mark watched'}</Button>
       <Button variant="ghost" icon="layers" label="Episode {episode.episode}: choose source" tooltip="Choose source" onclick={onsources} />
     </div>
   {:else}
@@ -77,7 +78,8 @@
     display: grid;
     grid-template-columns: 208px minmax(0, 1fr);
     gap: var(--space-4);
-    flex: 1;
+    /* The buttons stand next to the text, not at the far edge of a wide screen. */
+    flex: 0 1 900px;
     min-width: 0;
     color: var(--ink);
     text-decoration: none;
@@ -127,6 +129,8 @@
   }
   .acts {
     display: flex;
+    align-items: center;
+    gap: var(--space-1);
     flex: none;
   }
   @media (max-width: 720px) {
@@ -144,8 +148,8 @@
       grid-column: 1 / -1;
     }
     .acts {
-      /* Under the text, level with it: the buttons bring 8px of their own. */
-      margin: var(--space-1) 0 calc(var(--space-2) * -1) calc(var(--still-small) + var(--space-1));
+      /* Under the text, level with it. */
+      margin: var(--space-1) 0 calc(var(--space-2) * -1) calc(var(--still-small) + var(--space-3));
     }
   }
 </style>

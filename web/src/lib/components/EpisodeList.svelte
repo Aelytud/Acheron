@@ -52,11 +52,11 @@
     {#if out.length > 0}
       <div class="marks" role="group" aria-label="Watched">
         <Button size="sm" icon={seasonWatched ? 'check-circle' : 'check'} aria-pressed={seasonWatched} tooltip={seasonWatched ? 'Mark as not watched' : 'Mark as watched'} loading={saving.size > 1} onclick={() => { chosen = season; onwatched(ids(out), !seasonWatched); }}>
-          {seasonWatched ? `${part} watched` : `Mark ${part.toLowerCase()}`}
+          {seasonWatched ? `${part} watched` : `Mark ${part.toLowerCase()} as watched`}
         </Button>
         {#if seasons.length > 1}
           <Button size="sm" icon={seriesWatched ? 'check-circle' : 'check'} aria-pressed={seriesWatched} tooltip={seriesWatched ? 'Mark as not watched' : 'Mark as watched'} loading={saving.size > 1} onclick={() => { chosen = season; if (seriesWatched) clearing = true; else onwatched(ids(series), true); }}>
-            {seriesWatched ? 'Whole series watched' : 'Mark whole series'}
+            {seriesWatched ? 'Whole series watched' : 'Mark whole series as watched'}
           </Button>
         {/if}
       </div>
@@ -106,12 +106,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-    margin-left: auto;
-  }
-  @media (max-width: 720px) {
-    .marks {
-      margin-left: 0;
-    }
   }
   .season {
     width: 160px;
