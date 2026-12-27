@@ -14,6 +14,8 @@ export interface Viewing {
 export interface Show {
   kind: 'movie' | 'series';
   name: string;
+  /** IMDb id, where the source knows it. */
+  id?: string;
   inList?: boolean;
   /** Day on which the whole series was marked as watched. */
   whole?: string;

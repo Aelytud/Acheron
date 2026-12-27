@@ -32,20 +32,24 @@
   const day = (card) => {
     const t = card.querySelector('time[datetime]');
     if (t && !isNaN(Date.parse(t.dateTime))) return new Date(t.dateTime).toISOString();
-    const m = /(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\D{1,6}(\d{1,2}):(\d{2}))?/.exec(card.textContent);
-    return m ? new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 12), +(m[5] || 0)).toISOString() : null;
+    const TIME = '(?:\\D{1,6}(\\d{1,2}):(\\d{2}))?';
+    const iso = new RegExp('(\\d{4})-(\\d{2})-(\\d{2})' + TIME).exec(card.textContent);
+    const m = iso || new RegExp('(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})' + TIME).exec(card.textContent);
+    if (!m) return null;
+    const [y, d] = iso ? [m[1], m[3]] : [m[3], m[1]];
+    return new Date(+y, +m[2] - 1, +d, +(m[4] || 12), +(m[5] || 0)).toISOString();
   };
 
   say('reading your history');
   const seen = new Set();
+  let whole = true;
   let next = '/account/watch-history';
   for (let n = 1; next && n < 3000; n++) {
     const got = await page(next);
     if (got && got.url.pathname.startsWith('/login')) return end('You are not signed in here. Sign in and click the bookmark again.');
     if (!got) {
       if (n === 1) return end('The history could not be read.');
-      say('a page did not load, the list is not complete');
-      await wait(3000);
+      whole = false;
       break;
     }
     const before = seen.size;
@@ -62,6 +66,7 @@
       show(m, heads[0] || '').views.push({ season: +(m[3] || 0), episode: +m[4], name: label.split(/\s[–-]\s/).slice(1).join(' - '), at: day(card) });
     }
     say(`${seen.size} episodes found`);
+    // The last page only links back, and there is nothing new.
     const link = got.doc.querySelector('a[rel="next"]') || [...got.doc.querySelectorAll('.pagination a[href*="cursor="], .pagination a[href*="page="]')].pop();
     next = link && seen.size > before ? link.href : null;
     if (next) next = new URL(link.getAttribute('href'), location.origin).href;
@@ -95,5 +100,5 @@
   file.href = URL.createObjectURL(new Blob([JSON.stringify({ acheron: 1, site: location.hostname, shows: all })], { type: 'application/json' }));
   file.download = `acheron-${location.hostname}.json`;
   file.click();
-  end(`${all.length} titles saved. Drop the file ${file.download} into Acheron.`);
+  end(`${all.length} titles saved${whole ? '' : ', but a page of your history did not load, so older episodes are missing'}. Drop the file ${file.download} into Acheron.`);
 })();

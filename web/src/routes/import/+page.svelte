@@ -3,6 +3,8 @@
   import { browseApi } from '$lib/api/browse.js';
   import { personalApi } from '$lib/api/personal.js';
   import Artwork from '$lib/components/Artwork.svelte';
+  import collector from '$lib/import/anisites.collect.js?raw';
+  import { bookmark, readCollected } from '$lib/import/anisites.js';
   import { collect, wholeSeries } from '$lib/import/collect.js';
   import { groupRows, readFile } from '$lib/import/file.js';
   import { groupViews, matchEpisodes, plain, readActivity, type Show } from '$lib/import/netflix.js';
@@ -30,6 +32,7 @@
     { value: 'nuvio', label: 'Nuvio' },
     { value: 'netflix', label: 'Netflix' },
     { value: 'prime', label: 'Prime Video' },
+    { value: 'aniworld', label: 'AniWorld' },
     { value: 'other', label: 'Others' }
   ];
   const LISTS = '.csv,.json,.txt,text/csv,application/json';
@@ -155,6 +158,7 @@
     problem = null;
     try {
       const texts = await Promise.all(files.map((f) => f.text()));
+      if (source === 'aniworld') return await look(texts.flatMap((t) => readCollected(t)));
       const isNetflix = source === 'netflix';
       const views = isNetflix ? texts.flatMap(readActivity) : [];
       const read = isNetflix ? [] : texts.map(readFile);
@@ -183,6 +187,8 @@
       ...shows.map((show, i): Row => ({ key: `${i} ${show.name}`, name: show.name, kind: show.kind, poster: null, note: !show.views.length ? (show.whole ? 'All episodes' : 'In the library') : show.kind === 'series' ? count(new Set(show.views.map((v) => `${v.season} ${v.number ?? ''} ${v.episode}`)).size) : 'Film', on: false, found: null, show }))
     ];
     await each(rows.filter((r) => r.show), async (row) => {
+      if (row.show?.id) await take(row, { kind: row.kind, id: row.show.id, name: row.name, poster: null, year: null });
+      if (row.found) return;
       const hits = await browseApi.search(row.name).catch(() => []);
       const hit = hits.find((h) => h.kind === row.kind && plain(h.name) === plain(row.name));
       if (hit) await take(row, hit);
@@ -191,20 +197,22 @@
   }
   const count = (n: number): string => `${n} ${n === 1 ? 'episode' : 'episodes'}`;
 
-  async function take(row: Row, hit: TitleSummary): Promise<void> {
+  async function take(row: Row, hit: Pick<TitleSummary, 'kind' | 'id' | 'name' | 'poster' | 'year'>): Promise<void> {
     const show = row.show!;
     const base = { kind: hit.kind, id: hit.id, name: hit.name, poster: hit.poster, inList: show.inList ?? false };
     const about = hit.name + (hit.year ? ` (${hit.year})` : '');
     try {
       if (hit.kind === 'movie') row.found = { ...base, videos: show.views.slice(0, 1).map((v) => ({ videoId: hit.id, watched: true, at: v.at })), note: '' };
       else {
-        const { videos, counted, missing } = matchEpisodes(show.views, (await browseApi.title('series', hit.id)).episodes);
+        const title = await browseApi.title('series', hit.id);
+        base.poster ??= title.poster;
+        const { videos, counted, missing } = matchEpisodes(show.views, title.episodes);
         if (!videos.length && !base.inList && !show.whole) return;
         row.found = { ...base, videos, late: show.whole ? wholeSeries(show.whole, videos) : undefined, note: '' };
         row.note = [show.whole ? 'All episodes' : videos.length ? count(videos.length) : 'In the library', counted ? `${counted} counted in the order you watched` : '', missing ? `${missing} not found` : ''].filter(Boolean).join(', ');
       }
       if (row.kind === 'movie' || plain(about) !== plain(row.name)) row.note = row.kind === 'movie' ? about : `${about}, ${row.note}`;
-      row.poster = hit.poster;
+      row.poster = base.poster;
       row.on = true;
       asking = null;
     } catch {
@@ -304,6 +312,15 @@
           </ol>
           <FileDrop title="Drop the file here or" hint="NetflixViewingHistory.csv" accept=".csv,text/csv" multiple={false} onfiles={(files) => void open(files)} />
           <p class="quiet">Netflix tells only names and days, not where you stopped. Titles are found by name, so some need your help.</p>
+        {:else if source === 'aniworld'}
+          <p>AniWorld and SerienStream offer no download, so a bookmark collects your history and your lists there. Your password stays with them.</p>
+          <ol>
+            <li>Drag this button into the bookmarks bar of your browser: <a class="u-btn u-btn-secondary mark" href={bookmark(collector)} onclick={(e) => e.preventDefault()} draggable="true"><span class="u-btn-label">Collect for Acheron</span></a></li>
+            <li>Open <a href="https://aniworld.to/account/watch-history" target="_blank" rel="noopener noreferrer">your history at AniWorld</a>, sign in and click the bookmark there. It shows how far it is.</li>
+            <li>Drop the file it saves here.</li>
+          </ol>
+          <FileDrop title="Drop the file here or" hint="acheron-aniworld.to.json" accept=".json,application/json" multiple onfiles={(files) => void open(files)} />
+          <p class="quiet">This needs a computer. Some series are divided into other seasons there, so look at the numbers before you import.</p>
         {:else if source === 'prime'}
           <ol>
             <li>Ask Amazon for <a href="https://www.amazon.de/hz/privacy-central/data-requests/preview.html" target="_blank" rel="noopener noreferrer">your data</a> and choose Prime Video. It can take some days until it is ready.</li>
@@ -390,8 +407,9 @@ Inception,2025-03-20,,</pre>
   .source { max-width: 100%; align-self: flex-start; }
   .who { width: min(320px, 100%); }
   pre { margin: 0; padding: var(--space-4); max-width: 620px; overflow-x: auto; border-radius: var(--radius-md); background: var(--bg-100); font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
-  ol { display: grid; gap: var(--space-2); padding-left: var(--space-5); }
+  ol { display: grid; gap: var(--space-2); list-style: decimal; padding-left: var(--space-5); }
   ol a { color: var(--ink); text-underline-offset: 3px; }
+  ol .mark { margin-left: var(--space-1); vertical-align: middle; text-decoration: none; cursor: grab; }
   .code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
   .code strong { font-family: var(--font-mono); font-size: 32px; line-height: 40px; letter-spacing: 0.12em; }
   progress { appearance: none; width: min(420px, 100%); height: 4px; border: 0; border-radius: var(--radius-sm); background: var(--line-strong); overflow: hidden; }
