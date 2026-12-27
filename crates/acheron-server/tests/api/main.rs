@@ -10,4 +10,5 @@ mod people;
 mod personal;
 mod playback;
 mod support;
+mod tiers;
 mod tokens;

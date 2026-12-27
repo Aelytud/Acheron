@@ -6,7 +6,8 @@ use acheron_core::media::{
 };
 use acheron_core::ports::Store;
 use acheron_core::user::{
-    ApiToken, MAX_PEOPLE, Opinion, Person, Preferences, Progress, WatchlistEntry, person_key,
+    ApiToken, MAX_PEOPLE, Opinion, Person, Preferences, Progress, SeenTitle, TierList, TierTitle,
+    WatchlistEntry, person_key,
 };
 use acheron_core::{CoreError, CoreResult};
 use anyhow::Context as _;
@@ -185,6 +186,79 @@ impl Store for PostgresStore {
         .await
         .map_err(db_error)?;
         rows.iter().map(progress).collect()
+    }
+
+    async fn seen_titles(&self, user: &str) -> CoreResult<Vec<SeenTitle>> {
+        let rows = sqlx::query(concat!(
+            "SELECT * FROM (SELECT DISTINCT ON (title_id COLLATE \"C\") ",
+            progress_columns!(),
+            ", COUNT(*) FILTER (WHERE watched) OVER (PARTITION BY title_id COLLATE \"C\") AS seen
+              FROM progress WHERE subject = $1 ORDER BY title_id COLLATE \"C\", ",
+            progress_order!(),
+            ") latest ORDER BY ",
+            progress_order!(),
+        ))
+        .bind(user)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_error)?;
+        rows.iter()
+            .map(|row| {
+                let watched: i64 = row.try_get("seen").map_err(db_error)?;
+                Ok(SeenTitle {
+                    latest: progress(row)?,
+                    watched: u32::try_from(watched).unwrap_or(u32::MAX),
+                })
+            })
+            .collect()
+    }
+
+    async fn tier_list(&self, user: &str) -> CoreResult<TierList> {
+        sqlx::query("SELECT tiers, share, owner_name FROM tier_lists WHERE subject = $1")
+            .bind(user)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db_error)?
+            .map_or_else(|| Ok(TierList::default()), |row| tier_list(&row))
+    }
+
+    async fn save_tiers(&self, user: &str, titles: &[TierTitle]) -> CoreResult<()> {
+        sqlx::query(
+            "INSERT INTO tier_lists (subject, tiers, updated_at) VALUES ($1, $2, NOW())
+             ON CONFLICT (subject) DO UPDATE SET tiers = EXCLUDED.tiers, updated_at = NOW()",
+        )
+        .bind(user)
+        .bind(Json(titles))
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn share_tiers(&self, user: &str, share: Option<Uuid>, name: &str) -> CoreResult<()> {
+        sqlx::query(
+            "INSERT INTO tier_lists (subject, tiers, share, owner_name, updated_at)
+             VALUES ($1, '[]', $2, $3, NOW())
+             ON CONFLICT (subject) DO UPDATE SET
+               share = EXCLUDED.share, owner_name = EXCLUDED.owner_name",
+        )
+        .bind(user)
+        .bind(share)
+        .bind(name)
+        .execute(&self.pool)
+        .await
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    async fn shared_tiers(&self, share: Uuid) -> CoreResult<TierList> {
+        let row = sqlx::query("SELECT tiers, share, owner_name FROM tier_lists WHERE share = $1")
+            .bind(share)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| CoreError::NotFound("Tier list".into()))?;
+        tier_list(&row)
     }
 
     async fn hide_from_continue(
@@ -745,6 +819,7 @@ impl Store for PostgresStore {
             "DELETE FROM watchlist WHERE subject = $1",
             "DELETE FROM preferences WHERE subject = $1",
             "DELETE FROM opinions WHERE subject = $1",
+            "DELETE FROM tier_lists WHERE subject = $1",
         ] {
             sqlx::query(delete)
                 .bind(&key)
@@ -876,6 +951,15 @@ impl Store for PostgresStore {
         .await
         .map_err(db_error)
     }
+}
+
+fn tier_list(row: &PgRow) -> CoreResult<TierList> {
+    let titles: Json<Vec<TierTitle>> = row.try_get("tiers").map_err(db_error)?;
+    Ok(TierList {
+        titles: titles.0,
+        share: row.try_get("share").map_err(db_error)?,
+        owner_name: row.try_get("owner_name").map_err(db_error)?,
+    })
 }
 
 fn db_error(error: sqlx::Error) -> CoreError {

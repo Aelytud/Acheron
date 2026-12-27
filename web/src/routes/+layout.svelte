@@ -39,6 +39,7 @@
       go('g h', '/', 'Home'),
       ...(rights.catalog ? [go('g m', '/movies', 'Movies'), go('g s', '/series', 'Series')] : []),
       go('g l', '/list', 'My list'),
+      go('g w', '/watched', 'Watched'),
       ...(rights.library ? [go('g f', '/library', 'Library')] : [])
     ];
     return () => offs.forEach((off) => off());
@@ -53,7 +54,7 @@
 {#if bare}
   {@render children()}
 {:else}
-  {#if !plain}<div class="mist" aria-hidden="true"><AsciiLayer variant="mist" cell={13} strength={0.16} speed={0.7} interactive={false} drift /></div>{/if}
+  {#if !plain}<div class="ground" aria-hidden="true"><AsciiLayer variant="contours" cell={13} strength={0.14} speed={0} interactive={false} drift /></div>{/if}
   <a class="u-skip" href="#content">Skip to content</a>
   <TopBar onshortcuts={() => (shortcuts = true)} />
   <main id="content" class="u-main-row ac-page" data-nav-main>
@@ -65,8 +66,8 @@
 <ToastViewport />
 
 <style>
-  /* Behind everything; glides slower than the page. */
-  .mist {
+  /* Behind everything and still; only glides slower than the page. */
+  .ground {
     position: fixed;
     inset: var(--top-height) 0 0;
     pointer-events: none;

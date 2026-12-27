@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Button, Select } from '@aelytud/kronos-ui';
-  import type { TitlePage } from '$lib/types/media.js';
+  import { Button, ConfirmDialog, Select } from '@aelytud/kronos-ui';
+  import type { Episode, TitlePage } from '$lib/types/media.js';
   import EpisodeRow from './EpisodeRow.svelte';
 
   interface Props {
@@ -26,8 +26,16 @@
   const limit = $derived(Math.max(SHORT, next + 3));
   const shown = $derived(whole || episodes.length <= limit + 2 ? episodes : episodes.slice(0, limit));
 
-  const out = $derived(episodes.filter((e) => !e.releasedAt || new Date(e.releasedAt).getTime() <= Date.now()));
-  const allWatched = $derived(out.length > 0 && out.every((e) => progress.get(e.videoId)?.watched));
+  const released = (list: Episode[]): Episode[] => list.filter((e) => !e.releasedAt || new Date(e.releasedAt).getTime() <= Date.now());
+  const seen = (list: Episode[]): boolean => list.length > 0 && list.every((e) => progress.get(e.videoId)?.watched);
+  const ids = (list: Episode[]): string[] => list.map((e) => e.videoId);
+  const out = $derived(released(episodes));
+  const seasonWatched = $derived(seen(out));
+  /** Specials do not keep a series from being done. */
+  const series = $derived(released(title.episodes.filter((e) => e.season !== 0 || seasons.length === 1)));
+  const seriesWatched = $derived(seen(series));
+  const part = $derived(seasons.length > 1 ? seasonName(season) : 'All episodes');
+  let clearing = $state(false);
   const seasonName = (n: number): string => (n === 0 ? 'Specials' : `Season ${n}`);
 </script>
 
@@ -42,9 +50,16 @@
       <span class="only">{seasonName(seasons[0]!)}</span>
     {/if}
     {#if out.length > 0}
-      <Button variant="ghost" size="sm" class="all" onclick={() => onwatched(out.map((e) => e.videoId), !allWatched)}>
-        {allWatched ? 'Mark all as not watched' : 'Mark all as watched'}
-      </Button>
+      <div class="marks" role="group" aria-label="Watched">
+        <Button size="sm" icon={seasonWatched ? 'check-circle' : 'check'} aria-pressed={seasonWatched} tooltip={seasonWatched ? 'Mark as not watched' : 'Mark as watched'} loading={saving.size > 1} onclick={() => { chosen = season; onwatched(ids(out), !seasonWatched); }}>
+          {seasonWatched ? `${part} watched` : `Mark ${part.toLowerCase()}`}
+        </Button>
+        {#if seasons.length > 1}
+          <Button size="sm" icon={seriesWatched ? 'check-circle' : 'check'} aria-pressed={seriesWatched} tooltip={seriesWatched ? 'Mark as not watched' : 'Mark as watched'} loading={saving.size > 1} onclick={() => { chosen = season; if (seriesWatched) clearing = true; else onwatched(ids(series), true); }}>
+            {seriesWatched ? 'Whole series watched' : 'Mark whole series'}
+          </Button>
+        {/if}
+      </div>
     {/if}
   </header>
   <ol>
@@ -66,6 +81,18 @@
   {/if}
 </section>
 
+<ConfirmDialog
+  bind:open={clearing}
+  title="Mark the whole series as not watched?"
+  description="All {series.length} episodes lose their mark and your place in them."
+  confirmLabel="Mark as not watched"
+  tone="danger"
+  onconfirm={() => {
+    clearing = false;
+    onwatched(ids(series), false);
+  }}
+/>
+
 <style>
   header {
     display: flex;
@@ -75,8 +102,16 @@
     min-height: 32px;
     margin-bottom: var(--space-4);
   }
-  header > :global(.all) {
+  .marks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
     margin-left: auto;
+  }
+  @media (max-width: 720px) {
+    .marks {
+      margin-left: 0;
+    }
   }
   .season {
     width: 160px;

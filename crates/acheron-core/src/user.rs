@@ -66,6 +66,44 @@ pub struct WatchlistEntry {
     pub added_at: DateTime<Utc>,
 }
 
+/// A title of which something was played.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeenTitle {
+    /// The entry played last.
+    pub latest: Progress,
+    /// Videos watched to the end; for a movie 0 or 1.
+    pub watched: u32,
+}
+
+/// From the best to the worst.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Tier {
+    S,
+    A,
+    B,
+    C,
+    D,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TierTitle {
+    pub id: String,
+    pub kind: MediaKind,
+    pub name: String,
+    pub poster: Option<String>,
+    pub tier: Tier,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TierList {
+    /// In the order the person chose.
+    pub titles: Vec<TierTitle>,
+    pub share: Option<uuid::Uuid>,
+    pub owner_name: String,
+}
+
 /// "Like" or "Not for me".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -7,7 +7,8 @@ use acheron_core::media::{
 };
 use acheron_core::ports::Store;
 use acheron_core::user::{
-    ApiToken, MAX_PEOPLE, Opinion, Person, Preferences, Progress, WatchlistEntry, person_key,
+    ApiToken, MAX_PEOPLE, Opinion, Person, Preferences, Progress, SeenTitle, TierList, TierTitle,
+    WatchlistEntry, person_key,
 };
 use acheron_core::{CoreError, CoreResult};
 use async_trait::async_trait;
@@ -43,6 +44,7 @@ struct User {
     watchlist: BTreeMap<String, WatchlistEntry>,
     preferences: Option<Preferences>,
     opinions: BTreeMap<String, Opinion>,
+    tiers: TierList,
 }
 
 struct StoredToken {
@@ -135,6 +137,52 @@ impl Store for MemoryStore {
         }
         entries.truncate(length(limit));
         Ok(entries)
+    }
+
+    async fn seen_titles(&self, user: &str) -> CoreResult<Vec<SeenTitle>> {
+        let mut seen: Vec<SeenTitle> = Vec::new();
+        for entry in self.progress(user) {
+            let watched = u32::from(entry.watched);
+            let known = seen
+                .iter_mut()
+                .find(|s| s.latest.title_id == entry.title_id);
+            match known {
+                Some(title) => title.watched += watched,
+                None => seen.push(SeenTitle {
+                    latest: entry,
+                    watched,
+                }),
+            }
+        }
+        Ok(seen)
+    }
+
+    async fn tier_list(&self, user: &str) -> CoreResult<TierList> {
+        let state = self.state();
+        Ok(state.users.get(user).map_or_default(|u| u.tiers.clone()))
+    }
+
+    async fn save_tiers(&self, user: &str, titles: &[TierTitle]) -> CoreResult<()> {
+        let mut state = self.state();
+        state.users.entry(user.to_owned()).or_default().tiers.titles = titles.to_vec();
+        Ok(())
+    }
+
+    async fn share_tiers(&self, user: &str, share: Option<Uuid>, name: &str) -> CoreResult<()> {
+        let mut state = self.state();
+        let tiers = &mut state.users.entry(user.to_owned()).or_default().tiers;
+        tiers.share = share;
+        name.clone_into(&mut tiers.owner_name);
+        Ok(())
+    }
+
+    async fn shared_tiers(&self, share: Uuid) -> CoreResult<TierList> {
+        self.state()
+            .users
+            .values()
+            .find(|u| u.tiers.share == Some(share))
+            .map(|u| u.tiers.clone())
+            .ok_or_else(|| CoreError::NotFound("Tier list".into()))
     }
 
     async fn hide_from_continue(

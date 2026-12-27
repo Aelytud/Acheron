@@ -376,6 +376,23 @@ r.put('/api/v1/watchlist/:kind/:id', ({ params }) => {
   return added;
 });
 r.delete('/api/v1/watchlist/:kind/:id', ({ params }) => void (watchlist = watchlist.filter((w) => w.title.id !== params.id)));
+const seenTitles = () => (mood === 'empty' ? [] : latest()).map((p) => ({ latest: p, watched: progress.filter((x) => x.titleId === p.titleId && x.watched).length }));
+let tierTitles: { id: string; kind: Kind; name: string; poster: string | null; tier: string }[] = [];
+let share: string | null = null;
+r.get('/api/v1/seen', () => ({ items: seenTitles() }));
+r.get('/api/v1/tiers', () => ({ titles: tierTitles, share }));
+r.put('/api/v1/tiers', ({ body }) => {
+  tierTitles = (body.titles as { id: string; tier: string }[]).map(({ id, tier }) => {
+    const p = seenTitles().find((s) => s.latest.titleId === id)!.latest;
+    return { id, kind: p.kind, name: p.name, poster: p.poster, tier };
+  });
+});
+r.put('/api/v1/tiers/share', () => ({ titles: tierTitles, share: (share ??= crypto.randomUUID()) }));
+r.delete('/api/v1/tiers/share', () => void (share = null));
+r.get('/api/v1/shared-tiers/:id', ({ params }) => {
+  if (params.id !== share) throw new MockError(404, 'not_found', 'Tier list not found');
+  return { name: 'Robin', titles: tierTitles };
+});
 r.get('/api/v1/history', () => ({ items: mood === 'empty' ? [] : [...progress].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), nextCursor: null }));
 r.delete('/api/v1/history/:id', ({ params, query }) => {
   const video = query.get('videoId');

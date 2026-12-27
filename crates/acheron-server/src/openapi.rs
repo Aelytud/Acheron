@@ -18,6 +18,16 @@ const TYPES: &[(&str, &str)] = &[
     ),
     ("Person", "id: uuid, name: string, color: int"),
     ("EditPerson", "name: string, color: int"),
+    ("SeenTitle", "latest: Progress, watched: int"),
+    ("Tier", "S | A | B | C | D"),
+    (
+        "TierTitle",
+        "id: string, kind: Kind, name: string, poster: string?, tier: Tier",
+    ),
+    ("Tiers", "titles: TierTitle[], share: uuid?"),
+    ("SharedTiers", "name: string, titles: TierTitle[]"),
+    ("Placed", "id: string, tier: Tier"),
+    ("SaveTiers", "titles: Placed[]"),
     ("People", "items: Person[], current: uuid, max: int"),
     (
         "SharedFolder",

@@ -21,6 +21,7 @@
         ]
       : []),
     { label: 'My list', href: '/list', on: path === '/list' },
+    { label: 'Watched', href: '/watched', on: path === '/watched' },
     ...(rights.library ? [{ label: 'Library', href: '/library', on: path === '/library' }] : [])
   ]);
 
@@ -30,7 +31,9 @@
     { separator: true },
     { label: several ? 'Switch person' : 'Add people', onSelect: to(`/people?return_to=${encodeURIComponent(path)}`) },
     { label: 'History', onSelect: to('/history') },
-    // The phone's tab bar has no room for it.
+    // The phone's tab bar has no room for these.
+    { label: 'Watched', onSelect: to('/watched') },
+    { label: 'Tier list', onSelect: to('/watched?tab=tiers') },
     ...(rights.library ? [{ label: 'Library', onSelect: to('/library') }] : []),
     ...(rights.catalog ? [{ label: 'Import', onSelect: to('/import') }] : []),
     { label: 'Settings', onSelect: to('/settings') },

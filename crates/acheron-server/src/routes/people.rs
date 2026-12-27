@@ -53,6 +53,22 @@ impl EditPerson {
 }
 
 pub async fn list(viewer: Viewer, State(state): State<AppState>) -> AppResult<Json<People>> {
+    Ok(Json(People {
+        items: all(&viewer, &state).await?,
+        current: viewer.person(),
+        max: MAX_PEOPLE,
+    }))
+}
+
+/// Name of the person who is watching.
+pub async fn name_of(viewer: &Viewer, state: &AppState) -> AppResult<String> {
+    let people = all(viewer, state).await?;
+    let person = people.into_iter().find(|p| p.id == viewer.person());
+    Ok(person.map_or_default(|p| p.name))
+}
+
+/// The first person comes first, also if only the account knows their name.
+async fn all(viewer: &Viewer, state: &AppState) -> AppResult<Vec<Person>> {
     let mut items = state.store.people(viewer.account()).await?;
     let first = items.iter().position(|p| p.id.is_nil()).map_or_else(
         || Person {
@@ -68,11 +84,7 @@ pub async fn list(viewer: Viewer, State(state): State<AppState>) -> AppResult<Js
         |at| items.remove(at),
     );
     items.insert(0, first);
-    Ok(Json(People {
-        items,
-        current: viewer.person(),
-        max: MAX_PEOPLE,
-    }))
+    Ok(items)
 }
 
 pub async fn add(

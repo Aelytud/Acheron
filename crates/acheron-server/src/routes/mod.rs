@@ -12,6 +12,7 @@ mod people;
 mod playback;
 mod preferences;
 mod system;
+mod tiers;
 mod titles;
 mod tokens;
 mod watchlist;
@@ -161,6 +162,27 @@ pub fn endpoints() -> Vec<Endpoint> {
             "Remove a person with everything they watched and saved",
             people::remove,
         ),
+        Endpoint::get(
+            "/seen",
+            "Every title of which something was played",
+            tiers::seen,
+        )
+        .returns("{items: SeenTitle[]}"),
+        Endpoint::get("/tiers", "Tier list of the person", tiers::get).returns("Tiers"),
+        Endpoint::put("/tiers", "Replace the tier list", tiers::save).body("SaveTiers"),
+        Endpoint::put("/tiers/share", "Make a link to the tier list", tiers::share)
+            .returns("Tiers"),
+        Endpoint::delete(
+            "/tiers/share",
+            "End the sharing, the link is dead",
+            tiers::unshare,
+        ),
+        Endpoint::get(
+            "/shared-tiers/{id}",
+            "Tier list that someone shared by link",
+            tiers::shared,
+        )
+        .returns("SharedTiers"),
         Endpoint::get("/home", "Home page", home::home).returns("Home"),
         Endpoint::get(
             "/home/rows/{id}",

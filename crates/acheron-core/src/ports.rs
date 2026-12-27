@@ -13,7 +13,10 @@ use crate::playback::{
     Canvas, Frame, FrameShape, Look, MediaFacts, PlaybackInput, PlaybackRequest, SessionInfo, Shot,
 };
 use crate::stream::{ResolvedStream, StreamList};
-use crate::user::{ApiToken, Opinion, Person, Preferences, Progress, WatchlistEntry};
+use crate::user::{
+    ApiToken, Opinion, Person, Preferences, Progress, SeenTitle, TierList, TierTitle,
+    WatchlistEntry,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
@@ -120,6 +123,16 @@ pub trait Store: Send + Sync {
     async fn title_progress(&self, user: &str, title_id: &str) -> CoreResult<Vec<Progress>>;
     /// Latest entry per title, newest first, without hidden titles.
     async fn recent_progress(&self, user: &str, limit: u32) -> CoreResult<Vec<Progress>>;
+    /// Everything that was ever played, played last first, hidden titles as well.
+    async fn seen_titles(&self, user: &str) -> CoreResult<Vec<SeenTitle>>;
+
+    /// Empty for whoever has none yet.
+    async fn tier_list(&self, user: &str) -> CoreResult<TierList>;
+    /// Keeps whether it is shared.
+    async fn save_tiers(&self, user: &str, titles: &[TierTitle]) -> CoreResult<()>;
+    /// `None` ends the sharing; the link is never valid again.
+    async fn share_tiers(&self, user: &str, share: Option<Uuid>, name: &str) -> CoreResult<()>;
+    async fn shared_tiers(&self, share: Uuid) -> CoreResult<TierList>;
     /// Leaves the title out of `recent_progress` until it has an entry newer than `at`. Changes
     /// no entry.
     async fn hide_from_continue(

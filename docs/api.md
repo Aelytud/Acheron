@@ -31,6 +31,10 @@ Permission: `media.watch` for everything, plus the one named in the table.
 | GET `/people` | | `{ items: Person[], current, max }`; the first one is the account itself. The cookie `acheron_person` names who watches: progress, watchlist, opinions and preferences are per person |
 | POST `/people`, PUT `/people/{id}` | | body `{ name, color }`, `Person` |
 | DELETE `/people/{id}` | | 204; with everything the person watched and saved |
+| GET `/seen` | | `{ items: SeenTitle[] }`: every title of which something was played, once, played last first |
+| GET, PUT `/tiers` | | `Tiers`; body `{ titles: { id, tier }[] }` in the order of the list, 204. Only titles of `/seen` can be placed |
+| PUT, DELETE `/tiers/share` | | `Tiers` with the id of the link; DELETE ends it for good, 204 |
+| GET `/shared-tiers/{id}` | | `{ name, titles: TierTitle[] }` for everyone who is signed in and has the link |
 | GET `/watchlist` | | `{ items: WatchlistEntry[] }` |
 | PUT `/watchlist/{kind}/{id}` | | `WatchlistEntry` |
 | DELETE `/watchlist/{kind}/{id}` | | 204 |

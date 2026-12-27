@@ -12,7 +12,8 @@ use acheron_core::media::{
 };
 use acheron_core::ports::Store;
 use acheron_core::user::{
-    ApiToken, Opinion, Person, Preferences, Progress, SubtitleMode, person_key,
+    ApiToken, Opinion, Person, Preferences, Progress, SubtitleMode, Tier, TierList, TierTitle,
+    person_key,
 };
 use acheron_core::{CoreError, CoreResult};
 use acheron_db::{MIGRATIONS, MemoryStore, PostgresRbacStore, PostgresStore};
@@ -95,6 +96,7 @@ contract!(
     opinions,
     folder_groups,
     people,
+    tiers,
     tokens,
     token_scopes_round_trip,
 );
@@ -703,6 +705,54 @@ async fn people(store: &dyn Store) {
     assert_eq!(store.people("anna").await.unwrap().len(), 5);
     assert_eq!(store.people("ben").await.unwrap().len(), 1);
     store.save_person("anna", &person(6, "Kim")).await.unwrap();
+}
+
+async fn tiers(store: &dyn Store) {
+    for (user, title, number, minute) in [
+        ("anna", "tt1", 1, 0),
+        ("anna", "tt1", 2, 5),
+        ("anna", "tt2", 1, 3),
+        ("ben", "tt3", 1, 9),
+    ] {
+        let mut entry = episode(title, 1, number, at(minute));
+        entry.watched = minute != 5;
+        store.save_progress(user, &entry).await.unwrap();
+    }
+    store
+        .hide_from_continue("anna", "tt1", at(8))
+        .await
+        .unwrap();
+    let seen = store.seen_titles("anna").await.unwrap();
+    let seen: Vec<_> = seen
+        .iter()
+        .map(|s| (s.latest.video_id.as_str(), s.watched))
+        .collect();
+    assert_eq!(seen, [("tt1:1:2", 1), ("tt2:1:1", 1)]);
+
+    let placed = |id: &str, tier| TierTitle {
+        id: id.into(),
+        kind: MediaKind::Series,
+        name: id.into(),
+        poster: None,
+        tier,
+    };
+    let titles = [placed("tt2", Tier::B), placed("tt1", Tier::S)];
+    assert_eq!(store.tier_list("anna").await.unwrap(), TierList::default());
+    store.save_tiers("anna", &titles).await.unwrap();
+    let share = Uuid::from_u128(7);
+    store
+        .share_tiers("anna", Some(share), "Anna")
+        .await
+        .unwrap();
+    store.save_tiers("anna", &titles[..1]).await.unwrap();
+    let shared = store.shared_tiers(share).await.unwrap();
+    assert_eq!(shared.titles, titles[..1]);
+    assert_eq!(shared.owner_name, "Anna");
+    assert_eq!(store.tier_list("anna").await.unwrap(), shared);
+    store.share_tiers("anna", None, "").await.unwrap();
+    let gone = store.shared_tiers(share).await;
+    assert!(matches!(gone, Err(CoreError::NotFound(_))));
+    assert_eq!(store.tier_list("anna").await.unwrap().titles, titles[..1]);
 }
 
 async fn opinions(store: &dyn Store) {

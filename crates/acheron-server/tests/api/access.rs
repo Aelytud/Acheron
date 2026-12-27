@@ -104,6 +104,17 @@ fn endpoints() -> Vec<(Method, String, Option<Value>, Option<&'static str>)> {
         (Method::DELETE, "/history/tt1".into(), None, None),
         get("/preferences"),
         get("/people"),
+        get("/seen"),
+        get("/tiers"),
+        (
+            Method::PUT,
+            "/tiers".into(),
+            Some(json!({ "titles": [] })),
+            None,
+        ),
+        (Method::PUT, "/tiers/share".into(), None, None),
+        (Method::DELETE, "/tiers/share".into(), None, None),
+        get(&format!("/shared-tiers/{id}")),
         (
             Method::POST,
             "/people".into(),
