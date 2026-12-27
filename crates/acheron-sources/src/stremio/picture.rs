@@ -4,6 +4,7 @@
 //! go through AIOStreams can carry the login of the config. Such an address is replaced by the
 //! same picture of Metahub, the public source of Cinemeta, or by the fallback it names.
 
+use percent_encoding::percent_decode_str;
 use url::Url;
 
 use crate::http::is_http;
@@ -68,7 +69,9 @@ impl Picture {
 }
 
 fn is_clean(url: &Url, nesting: u8) -> bool {
-    let text = url.as_str().to_lowercase();
+    let text = percent_decode_str(url.as_str())
+        .decode_utf8_lossy()
+        .to_lowercase();
     if !url.username().is_empty()
         || url.password().is_some()
         || text.contains(PROXY_PATH)
@@ -82,23 +85,23 @@ fn is_clean(url: &Url, nesting: u8) -> bool {
         if SECRET_NAMES.iter().any(|secret| name.ends_with(secret)) {
             return false;
         }
-        match Url::parse(&value) {
-            Ok(inner) if inner.has_host() => nesting > 0 && is_clean(&inner, nesting - 1),
-            _ => true,
-        }
+        // Picture proxies also take addresses without `https:`.
+        let inner = Url::parse(&value).ok().filter(Url::has_host).or_else(|| {
+            let bare = value.contains('/').then(|| value.trim_start_matches('/'))?;
+            Url::parse(&format!("https://{bare}")).ok()
+        });
+        inner.is_none_or(|inner| nesting > 0 && is_clean(&inner, nesting - 1))
     })
 }
 
 fn has_login_path(url: &Url) -> bool {
-    let segments: Vec<String> = url
-        .path_segments()
-        .into_iter()
-        .flatten()
-        .map(str::to_lowercase)
-        .collect();
+    let path = percent_decode_str(url.path())
+        .decode_utf8_lossy()
+        .to_lowercase();
+    let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     segments.iter().enumerate().any(|(position, segment)| {
-        let login = LOGIN_PATHS.contains(&segment.as_str()) && segments.len() > position + 2;
-        let key = ID_TYPES.contains(&segment.as_str()) && position > 0;
+        let login = LOGIN_PATHS.contains(segment) && segments.len() > position + 2;
+        let key = ID_TYPES.contains(segment) && position > 0;
         login || key
     })
 }
@@ -122,6 +125,10 @@ mod tests {
             "https://wsrv.nl/?url=api.ratingposterdb.com%2FKEY%2Ftt1.jpg",
             "https://wsrv.nl/?url=https%3A%2F%2Fimg%2Fa.jpg%3Ftoken%3DKEY",
             "https://aio/stremio/3f0c/KEY/poster/tt1.jpg",
+            "https://aio/%73tremio/3f0c/KEY/poster/tt1.jpg",
+            "https://aio/api%2Fv1%2Fproxy%2Fu.KEY.data/a.jpg",
+            "https://wsrv.nl/?url=img%2Fa.jpg%3FapiKey%3DKEY",
+            "https://wsrv.nl/?url=%2F%2Fimg%2Fa.jpg%3Ftoken%3DKEY",
             "https://aio/api/v1/proxy/u.KEY.data/a.jpg",
             "https://aio/api/v1/posters/rpdb?id=tt1&type=movie&apiKey=KEY",
             "https://img/a.jpg?api_key=KEY",
@@ -156,6 +163,7 @@ mod tests {
             METAHUB,
             "https://image.tmdb.org/t/p/w500/abc.jpg",
             "https://img/b.jpg?w=1",
+            "https://wsrv.nl/?url=img.example.org/b.jpg&output=image/webp",
         ] {
             assert_eq!(Picture::Logo.address(raw, None).as_deref(), Some(raw));
         }

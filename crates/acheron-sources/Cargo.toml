@@ -19,6 +19,7 @@ chrono.workspace = true
 uuid.workspace = true
 reqwest.workspace = true
 moka.workspace = true
+percent-encoding.workspace = true
 url.workspace = true
 futures-util.workspace = true
 metrics.workspace = true

@@ -113,6 +113,16 @@ pub fn walk(folder: &LibraryFolder, is_cancelled: impl Fn() -> bool) -> FolderCo
             if is_skipped(&name, entry.file_type().is_dir(), entry.depth()) {
                 return false;
             }
+            // Links to folders that hold such links again would multiply without end.
+            let is_nested = entry.path_is_symlink()
+                && entry.file_type().is_dir()
+                && entry
+                    .path()
+                    .parent()
+                    .is_none_or(|p| !p.canonicalize().is_ok_and(|real| real == p));
+            if is_nested {
+                return false;
+            }
             // Playback refuses files outside the folder.
             let is_outside = entry.path_is_symlink()
                 && !entry

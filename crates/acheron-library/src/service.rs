@@ -140,12 +140,32 @@ impl Inner {
 
     pub async fn input(&self, source: &FileSource) -> CoreResult<PlaybackInput> {
         match (source, &self.seafile) {
-            (FileSource::Local(path), _) => Ok(PlaybackInput::File(path.clone())),
+            (FileSource::Local(path), _) => self.local_input(path).await,
             (FileSource::Seafile(path), Some(seafile)) => seafile.input(path).await,
             (FileSource::Seafile(path), None) => {
                 Err(CoreError::NotFound(format!("File \"{path}\"")))
             }
         }
+    }
+
+    /// The file may have become a link since it was found.
+    async fn local_input(&self, path: &Path) -> CoreResult<PlaybackInput> {
+        let not_found = || CoreError::NotFound(format!("File \"{}\"", path.display()));
+        let target = tokio::fs::canonicalize(path)
+            .await
+            .map_err(|_| not_found())?;
+        let is_file = tokio::fs::metadata(&target)
+            .await
+            .is_ok_and(|m| m.is_file());
+        for folder in &self.folders {
+            if is_file
+                && let Ok(root) = tokio::fs::canonicalize(&folder.path).await
+                && target.starts_with(&root)
+            {
+                return Ok(PlaybackInput::File(target));
+            }
+        }
+        Err(not_found())
     }
 
     fn status(&self) -> MutexGuard<'_, ScanStatus> {

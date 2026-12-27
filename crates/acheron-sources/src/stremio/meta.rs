@@ -67,8 +67,15 @@ pub fn title(body: &Value, kind: MediaKind) -> Result<TitleDetail, Failure> {
     })
 }
 
-/// Refused credentials, which AIOStreams hides in a successful answer.
+/// Refused credentials, which AIOStreams hides in a successful answer. One bad entry between good
+/// ones is only the word of one of its sources.
 pub fn refusal(body: &Value) -> Option<Failure> {
+    if json::items(body, "metas")
+        .iter()
+        .any(|meta| reported_error(meta).is_none())
+    {
+        return None;
+    }
     json::items(body, "metas")
         .iter()
         .chain([&body["meta"]])

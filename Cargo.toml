@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.17"
+version = "0.2.18"
 edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"
 repository = "https://github.com/Aelytud/Acheron"
@@ -50,6 +50,7 @@ futures-util = "0.3"
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1.16", features = ["v4", "v5", "serde"] }
+percent-encoding = "2"
 url = { version = "2.5", features = ["serde"] }
 
 # Upstream HTTP (AIOStreams, metadata addons, media relay)

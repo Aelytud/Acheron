@@ -413,6 +413,20 @@ async fn shutdown_stops_a_scan_started_by_hand() {
 }
 
 #[tokio::test]
+async fn links_in_linked_folders_do_not_multiply() {
+    let f = Fixture::new();
+    f.add("Movies/c/a.mkv", 1);
+    f.add("Movies/b/b.mkv", 1);
+    for n in 0..3 {
+        symlink(f.path("Movies/c"), f.path(&format!("Movies/b/{n}"))).unwrap();
+        symlink(f.path("Movies/b"), f.path(&format!("Movies/{n}"))).unwrap();
+    }
+    f.scan().await;
+    // Both files, three links to each folder, and nothing behind a second link.
+    assert_eq!(f.paths().await.len(), 2 + 3 + 3);
+}
+
+#[tokio::test]
 async fn resolve_stays_inside_the_folder() {
     let f = Fixture::new();
     f.add("Movies/a.mkv", 1);
