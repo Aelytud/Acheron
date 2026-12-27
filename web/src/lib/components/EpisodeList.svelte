@@ -34,9 +34,9 @@
   /** Specials do not keep a series from being done. */
   const series = $derived(released(title.episodes.filter((e) => e.season !== 0 || seasons.length === 1)));
   const seriesWatched = $derived(seen(series));
+  const seasonName = (n: number): string => (n === 0 ? 'Specials' : `Season ${n}`);
   const part = $derived(seasons.length > 1 ? seasonName(season) : 'All episodes');
   let clearing = $state(false);
-  const seasonName = (n: number): string => (n === 0 ? 'Specials' : `Season ${n}`);
 </script>
 
 <section aria-labelledby="episodes">
