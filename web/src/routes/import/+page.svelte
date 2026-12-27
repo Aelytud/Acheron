@@ -354,7 +354,7 @@
               {#if isHinting}<p class="quiet" role="status" transition:reveal>Clicking does nothing here. Keep the mouse button down and pull it up to the bookmarks.</p>{/if}
             </li>
             <li>Open your history and sign in there.
-              <span class="sites"><a class="u-btn u-btn-secondary" href="https://aniworld.to/account/watch-history" target="_blank" rel="noopener noreferrer"><span class="u-btn-label">Open AniWorld</span></a><a class="u-btn u-btn-secondary" href="https://s.to/account/watch-history" target="_blank" rel="noopener noreferrer"><span class="u-btn-label">Open SerienStream</span></a></span></li>
+              <span class="sites"><a class="u-btn u-btn-secondary" href="https://aniworld.to/account/watch-history" target="_blank" rel="noopener noreferrer"><span class="u-btn-label">Open AniWorld</span></a></span></li>
             <li>On that page, click Collect for Acheron in your bookmarks bar. When it is done, click Send to Acheron.</li>
           </ol>
           <p class="quiet">Pulling does not work? <button type="button" class="plain" onclick={() => void copyMark()}>Copy the bookmark</button>, make a new one by hand and paste it as its address.</p>
