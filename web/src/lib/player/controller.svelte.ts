@@ -9,6 +9,7 @@ import { clientCapabilities } from './capabilities.js';
 import { attach, type Attachment, type MediaFailure } from './media.js';
 import { Subtitles } from './subtitles.svelte.js';
 import { SessionSlot } from './slot.js';
+import { Traffic } from './traffic.js';
 import { initialSubtitle, matchAudio, matchSubtitle, wishesOf } from './tracks.js';
 
 export interface PlayRequest {
@@ -25,6 +26,22 @@ export interface PlayerProblem {
   code: string;
   title: string;
   detail: string;
+}
+
+/** How playback goes right now, for the statistics. */
+export interface PlayerStats {
+  traffic: Traffic;
+  /** Loaded beyond the position. */
+  aheadSecs: number;
+  /** Prepared by the server beyond the position; null when the file is played as it is. */
+  readySecs: number | null;
+  /** How often the picture stood still because nothing was loaded. */
+  stops: number;
+  width: number;
+  height: number;
+  frames: number;
+  dropped: number;
+  isPaused: boolean;
 }
 
 /** Height that never limits: overrides a limit from the preferences. */
@@ -99,6 +116,8 @@ export class PlayerController {
   /** The browser put the page away; it may come back from its cache. */
   #parted = false;
   #destroyed = false;
+  #traffic = new Traffic();
+  #stops = 0;
   #pausedReports = 0;
   #frame = 0;
   #cleanup: (() => void)[] = [];
@@ -129,6 +148,8 @@ export class PlayerController {
       // Its chapters, tracks and next episode must not be taken for those of the new video.
       this.session = null;
       this.#placed = false;
+      this.#traffic = new Traffic();
+      this.#stops = 0;
       this.bufferedTo = 0;
       this.time = request.startSecs ?? 0;
       this.duration = 0;
@@ -209,6 +230,24 @@ export class PlayerController {
   toggleMute(): void {
     if (this.#video.muted || this.#video.volume === 0) this.setVolume(this.#video.volume || 0.5);
     else this.#video.muted = true;
+  }
+
+  measure(): PlayerStats {
+    const video = this.#video;
+    const { totalVideoFrames, droppedVideoFrames } = video.getVideoPlaybackQuality();
+    this.#measureBuffer();
+    const ready = this.#attachment?.readyTo() ?? null;
+    return {
+      traffic: this.#traffic,
+      aheadSecs: Math.max(0, this.bufferedTo - this.time),
+      readySecs: ready === null ? null : Math.max(0, ready - video.currentTime),
+      stops: this.#stops,
+      width: video.videoWidth,
+      height: video.videoHeight,
+      frames: totalVideoFrames,
+      dropped: droppedVideoFrames,
+      isPaused: this.paused
+    };
   }
 
   /** Tells the server the position; also keeps the session alive. */
@@ -348,7 +387,7 @@ export class PlayerController {
   async #attach(session: PlaybackSession, turn: number): Promise<void> {
     const attachment = await attach(this.#video, session, session.startSecs - session.offsetSecs, (why) => {
       if (turn === this.#turn) this.#broke(why);
-    });
+    }, this.#traffic);
     if (turn !== this.#turn) {
       attachment.detach();
       return;
@@ -448,7 +487,10 @@ export class PlayerController {
       const known = this.session?.durationSecs;
       if (!known && this.session?.mode === 'direct' && Number.isFinite(video.duration)) this.duration = video.duration;
     });
-    on(video, 'waiting', () => (this.stalled = true));
+    on(video, 'waiting', () => {
+      this.stalled = true;
+      if (this.#started && !video.seeking && !video.ended) this.#stops += 1;
+    });
     on(video, 'canplay', () => (this.stalled = false));
     on(video, 'loadeddata', () => {
       this.seen = true;

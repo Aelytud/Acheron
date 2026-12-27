@@ -16,6 +16,7 @@ media the same way.
 - Playback in the browser: files are passed on unchanged where possible, otherwise repackaged or
   converted with ffmpeg. Audio tracks, subtitles, chapters, next episode.
 - Progress, history, watchlist and preferences per person.
+- Statistics in the player (key I): network speed, amount loaded, buffer, picture and sound.
 - Import of a Stremio or Nuvio account (library, places, watched films and episodes), of the viewing history of Netflix and Prime Video, and of any other list as CSV or JSON.
 - Sign-in with Authentik (OIDC or proxy outpost) or local accounts, access groups, API tokens.
 

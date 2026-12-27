@@ -11,6 +11,7 @@
   import SourceList from '../SourceList.svelte';
   import ChoiceList from './ChoiceList.svelte';
   import PlayerButton from './PlayerButton.svelte';
+  import PlayerStats from './PlayerStats.svelte';
   import SeekBar from './SeekBar.svelte';
 
   interface Props {
@@ -113,6 +114,7 @@
 
   type PanelName = 'tracks' | 'quality' | 'sources';
   let panel = $state<PanelName | null>(null);
+  let hasStats = $state(false);
   let awake = $state(true);
   let dragging = $state(false);
   let sleepTimer: ReturnType<typeof setTimeout> | undefined;
@@ -236,6 +238,7 @@
       add('m', 'Mute', () => player?.toggleMute()),
       add('f', 'Fullscreen', () => void toggleFullscreen()),
       add('c', 'Subtitles on or off', toggleSubtitles),
+      add('i', 'Statistics', () => (hasStats = !hasStats)),
       add('n', 'Next episode', playNext, () => next !== null),
       add('esc', 'Close the panel or leave', () => (panel ? (panel = null) : onback()), () => !document.fullscreenElement || panel !== null)
     ];
@@ -391,8 +394,12 @@
           {#if under}<p>{under}</p>{/if}
         </div>
       {/if}
+      <span class="space"></span>
+      <PlayerButton icon="gauge" label="Statistics" shortcut="I" expanded={hasStats} onclick={() => (hasStats = !hasStats)} />
     </header>
   {/if}
+
+  {#if hasStats && player}<PlayerStats {player} />{/if}
 
   {#if problem}
     <div class="center">
@@ -570,6 +577,7 @@
     align-items: center;
     gap: var(--space-3);
     padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--edge) var(--space-12) calc(var(--edge) - var(--space-3));
+    padding-right: calc(var(--edge) - var(--space-3));
     background: linear-gradient(rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.55) 55%, transparent);
     pointer-events: none;
   }

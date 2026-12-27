@@ -1,6 +1,7 @@
 import type Hls from 'hls.js';
 import type { PlaylistLoaderConstructor } from 'hls.js';
 import type { PlaybackSession } from '$lib/types/playback.js';
+import type { Traffic } from './traffic.js';
 
 /** `source`: the server found out during playback that the source cannot be read. */
 export type MediaFailure = 'network' | 'source' | 'decode';
@@ -10,6 +11,8 @@ const BAD_GATEWAY = 502;
 export interface Attachment {
   /** Whether this second of the media element can be reached without a new session. */
   reaches(at: number): boolean;
+  /** How far the server has prepared the video; null when the file is played as it is. */
+  readyTo(): number | null;
   detach(): void;
 }
 
@@ -39,6 +42,7 @@ function native(video: HTMLVideoElement, session: PlaybackSession, start: number
       const { seekable } = video;
       return seekable.length > 0 && at >= seekable.start(0) && at <= seekable.end(seekable.length - 1) - EDGE_SECS;
     },
+    readyTo: () => (!direct && video.seekable.length > 0 ? video.seekable.end(video.seekable.length - 1) : null),
     detach() {
       video.removeEventListener('loadedmetadata', toStart);
       video.removeEventListener('error', onError);
@@ -69,7 +73,7 @@ function eagerLoader(HlsPlayer: typeof Hls, isShort: () => boolean): PlaylistLoa
   };
 }
 
-function viaHls(HlsPlayer: typeof Hls, video: HTMLVideoElement, session: PlaybackSession, start: number, fail: (why: MediaFailure) => void): Attachment {
+function viaHls(HlsPlayer: typeof Hls, video: HTMLVideoElement, session: PlaybackSession, start: number, fail: (why: MediaFailure) => void, traffic: Traffic): Attachment {
   // The playlist is a window that moves with the position, but it is no live stream to catch up with.
   let from = 0;
   let to = 0;
@@ -85,6 +89,10 @@ function viaHls(HlsPlayer: typeof Hls, video: HTMLVideoElement, session: Playbac
     from = details.fragmentStart;
     to = details.edge;
   });
+  hls.on(HlsPlayer.Events.FRAG_LOADED, (_event, { frag }) => {
+    const { total, loaded, loading } = frag.stats;
+    traffic.add({ bytes: total || loaded, secs: frag.duration, asked: loading.start, first: loading.first, end: loading.end });
+  });
   hls.on(HlsPlayer.Events.ERROR, (_event, data) => {
     if (!data.fatal) return;
     if (data.type === HlsPlayer.ErrorTypes.MEDIA_ERROR && !recovered) {
@@ -99,6 +107,7 @@ function viaHls(HlsPlayer: typeof Hls, video: HTMLVideoElement, session: Playbac
   hls.attachMedia(video);
   return {
     reaches: (at) => at >= from && at <= to - EDGE_SECS,
+    readyTo: () => (to > 0 ? to : null),
     detach: () => hls.destroy()
   };
 }
@@ -108,7 +117,8 @@ export async function attach(
   video: HTMLVideoElement,
   session: PlaybackSession,
   start: number,
-  fail: (why: MediaFailure) => void
+  fail: (why: MediaFailure) => void,
+  traffic: Traffic
 ): Promise<Attachment> {
   if (session.mode === 'direct') return native(video, session, start, fail);
   if ('MediaSource' in window) {
@@ -116,7 +126,7 @@ export async function attach(
     const { default: HlsPlayer } = await import('hls.js').catch(() => {
       throw new Error('A part of the player did not load. Reload the page and try again.');
     });
-    if (HlsPlayer.isSupported()) return viaHls(HlsPlayer, video, session, start, fail);
+    if (HlsPlayer.isSupported()) return viaHls(HlsPlayer, video, session, start, fail, traffic);
   }
   if (video.canPlayType(NATIVE_HLS)) return native(video, session, start, fail);
   throw new Error('This browser cannot play streams.');

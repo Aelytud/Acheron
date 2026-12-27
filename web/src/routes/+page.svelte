@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, EmptyState, ErrorState, errorMessage, pushToast } from '@aelytud/kronos-ui';
+  import { Button, ConfirmDialog, EmptyState, ErrorState, errorMessage, pushToast } from '@aelytud/kronos-ui';
   import { onMount } from 'svelte';
   import { personalApi } from '$lib/api/personal.js';
   import Banner from '$lib/components/Banner.svelte';
@@ -37,7 +37,15 @@
     return `/${kind === 'movie' ? 'movies' : 'series'}?catalog=${encodeURIComponent(row.catalogId)}`;
   }
 
+  let removing = $state.raw<Progress | null>(null);
+  /** The dialog keeps its text while it fades out. */
+  let asked = $state('');
+  function ask(entry: Progress): void {
+    removing = entry;
+    asked = entry.name;
+  }
   async function remove({ titleId, name }: Progress): Promise<void> {
+    removing = null;
     removed = new Set([...removed, titleId]);
     try {
       await personalApi.hideFromContinue(titleId);
@@ -71,7 +79,7 @@
     {#each rows as row (row.id)}
       {#if row.style === 'progress'}
         <MediaRow title={row.title} items={row.progress} key={(p) => `${p.titleId}/${p.videoId}`} moreHref={moreHref(row)} wide>
-          {#snippet card(entry)}<ProgressCard {entry} onremove={(e) => void remove(e)} />{/snippet}
+          {#snippet card(entry)}<ProgressCard {entry} onremove={ask} />{/snippet}
         </MediaRow>
       {:else}
         <MediaRow title={row.title} note={row.note} items={row.items} key={(t) => `${t.kind}/${t.id}`} moreHref={moreHref(row)}>
@@ -87,6 +95,16 @@
     {/each}
   </div>
 {/if}
+
+<ConfirmDialog
+  open={removing !== null}
+  title="Do you really want to remove {asked}?"
+  description="It leaves this row until you watch it again. Your place stays in the history."
+  confirmLabel="Remove"
+  tone="danger"
+  onclose={() => (removing = null)}
+  onconfirm={() => removing && void remove(removing)}
+/>
 
 <style>
   .page {
