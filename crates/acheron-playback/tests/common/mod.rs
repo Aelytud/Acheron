@@ -175,6 +175,7 @@ pub fn request(input: PlaybackInput) -> PlaybackRequest {
         },
         start_secs: 0.0,
         audio_index: None,
+        required_language: None,
         preferred_languages: vec![],
         max_height: None,
     }

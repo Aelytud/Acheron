@@ -140,6 +140,16 @@ fn plays_by_default(media: &Media, chosen: &AudioStream) -> bool {
     first == Some(chosen.track.index) && (chosen.track.default || !other_default)
 }
 
+/// Whether the audio may be in this language; tracks without a language get the benefit of the doubt.
+pub fn may_speak(media: &Media, code: &str) -> bool {
+    let code = language::normalize(code);
+    media
+        .audio
+        .iter()
+        .filter(|a| !a.commentary)
+        .any(|a| a.track.language.is_none() || a.track.language == code)
+}
+
 /// The wanted track, else the best one in a preferred language, else the best one at all. A track
 /// number can come from another source of the same title, so an unknown one is no error.
 fn choose_audio<'a>(media: &'a Media, request: &PlaybackRequest) -> Option<&'a AudioStream> {
@@ -231,6 +241,7 @@ mod tests {
             },
             start_secs: 0.0,
             audio_index: None,
+            required_language: None,
             preferred_languages: vec![],
             max_height: None,
         }
@@ -238,6 +249,17 @@ mod tests {
 
     fn mode(media: &Media, request: &PlaybackRequest) -> PlaybackMode {
         decide(media, request, 1080).unwrap().mode
+    }
+
+    #[test]
+    fn a_claimed_language_is_checked() {
+        let mut media = media();
+        assert!(may_speak(&media, "ger"));
+        assert!(!may_speak(&media, "fr"));
+        media.audio[1].commentary = true;
+        assert!(!may_speak(&media, "de"));
+        media.audio[0].track.language = None;
+        assert!(may_speak(&media, "fr"));
     }
 
     #[test]

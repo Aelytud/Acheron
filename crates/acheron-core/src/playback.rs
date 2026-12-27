@@ -60,6 +60,9 @@ pub struct PlaybackRequest {
     pub audio_index: Option<u32>,
     /// ISO 639 codes, most wanted first.
     pub preferred_languages: Vec<String>,
+    /// Releases often claim a language they do not hold. If it is missing here the source does not
+    /// open, with [`CoreError::NotFound`](crate::CoreError::NotFound).
+    pub required_language: Option<String>,
     /// Limits the height, e.g. for mobile data; forces a transcode if the source is larger.
     pub max_height: Option<u32>,
 }

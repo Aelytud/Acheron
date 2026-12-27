@@ -1,12 +1,15 @@
 //! Opens a playback session: which source, from which second, and what to try if it fails.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
 use acheron_core::access::LIBRARY_READ;
 use acheron_core::media::{LibraryFile, MediaKind};
 use acheron_core::playback::{ClientCapabilities, PlaybackInput, PlaybackRequest, SessionInfo};
-use acheron_core::stream::{ExternalSubtitle, ResolvedStream, StreamInfo, StreamLocation};
+use acheron_core::stream::{
+    ExternalSubtitle, ResolvedStream, StreamInfo, StreamLocation, StreamOrigin,
+};
 use acheron_core::user::{Preferences, Progress};
 use acheron_core::{CoreError, CoreResult};
 use chrono::Utc;
@@ -16,14 +19,19 @@ use tokio::time::Instant;
 use crate::access::Viewer;
 use crate::domain::library;
 use crate::domain::progress::{following_episode, resume_position};
-use crate::domain::sources::{Before, language_place, rank};
+use crate::domain::sources::{Before, Screen, claims, language_place, rank};
 use crate::error::{AppResult, no_streams, open_failed, stream_expired};
 use crate::sessions::{Playing, PlayingTitle};
 use crate::state::AppState;
 use crate::titles;
 
-/// Remote sources tried when the server picks: the best one and two more.
-const REMOTE_ATTEMPTS: usize = 3;
+/// Remote sources tried when the server picks. Many of the older ones are incomplete by now, which
+/// shows within a second or two.
+const REMOTE_ATTEMPTS: usize = 6;
+/// Those that claim the wanted language are tried in addition, before the others.
+const CLAIMING_ATTEMPTS: usize = 10;
+/// After so many false claims the title is hardly available in the wanted language.
+const MAX_FALSE_CLAIMS: usize = 4;
 /// Title data only decorates the player here, so it may not hold up the start for long.
 const DETAIL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Time kept back to answer with a useful error before the server cuts the request off.
@@ -96,7 +104,20 @@ struct Opening<'a> {
 }
 
 impl Opening<'_> {
-    async fn open(&self, source: &Source, until: Instant) -> CoreResult<SessionInfo> {
+    /// The wanted language that a source of the search claims to hold.
+    fn claimed(&self, source: &Source) -> Option<String> {
+        let is_remote = source.info.origin == StreamOrigin::Remote;
+        (is_remote && claims(&source.info, &self.languages))
+            .then(|| self.languages.first().cloned())
+            .flatten()
+    }
+
+    async fn open(
+        &self,
+        source: &Source,
+        required_language: Option<String>,
+        until: Instant,
+    ) -> CoreResult<SessionInfo> {
         let input = match &source.location {
             Location::Input(input) => input.clone(),
             Location::File(file) => self.state.library.resolve(file).await.map_err(|err| {
@@ -113,6 +134,7 @@ impl Opening<'_> {
             start_secs: self.start_secs,
             audio_index: self.body.audio_index,
             preferred_languages: self.languages.clone(),
+            required_language,
             max_height: self.body.max_height.or(self.preferences.max_height),
         };
         tokio::time::timeout_at(until, self.state.player.open(request))
@@ -126,23 +148,41 @@ impl Opening<'_> {
 
     /// The first source that opens. The search also goes on if the server is at its limit for
     /// conversions, the next source may not need one; that problem is then the one reported,
-    /// because it goes away by itself.
+    /// because it goes away by itself. Sources without the language they claim wait until no other
+    /// one claims it.
     async fn first(
         &self,
         sources: Vec<Source>,
         failure: &mut Option<CoreError>,
     ) -> Option<(SessionInfo, Source)> {
-        let mut sources = sources.into_iter();
-        while let Some(source) = sources.next() {
+        let mut sources = VecDeque::from(sources);
+        let mut others = VecDeque::new();
+        let mut false_claims = 0;
+        loop {
+            let required = sources
+                .front()
+                .filter(|_| false_claims < MAX_FALSE_CLAIMS)
+                .and_then(|s| self.claimed(s));
+            let next = if required.is_some() {
+                sources.pop_front()
+            } else {
+                others.pop_front().or_else(|| sources.pop_front())
+            };
+            let source = next?;
             let now = Instant::now();
             let share = (self.deadline.saturating_duration_since(now) / 2).max(MIN_ATTEMPT);
-            let until = if sources.len() == 0 {
+            let until = if sources.is_empty() && others.is_empty() {
                 self.deadline
             } else {
                 self.deadline.min(now + share)
             };
-            match self.open(&source, until).await {
+            match self.open(&source, required, until).await {
                 Ok(session) => return Some((session, source)),
+                Err(CoreError::NotFound(_)) => {
+                    tracing::info!(name = ?source.info.filename, "source lacks the language it claims");
+                    false_claims += 1;
+                    others.push_back(source);
+                }
                 Err(err) => {
                     tracing::info!(origin = ?source.info.origin, error = %err, "source did not open");
                     if !matches!(failure, Some(CoreError::Unavailable(_))) {
@@ -151,7 +191,6 @@ impl Opening<'_> {
                 }
             }
         }
-        None
     }
 
     async fn explicit(
@@ -174,7 +213,7 @@ impl Opening<'_> {
             }
         };
         let session = self
-            .open(&source, self.deadline)
+            .open(&source, None, self.deadline)
             .await
             .map_err(open_failed)?;
         Ok((session, source))
@@ -213,10 +252,17 @@ impl Opening<'_> {
                 (Err(err), None) => return Err(err.into()),
             };
             let mut sources = Vec::new();
-            for stream in rank(list.streams, before, &self.languages)
-                .into_iter()
-                .take(REMOTE_ATTEMPTS)
-            {
+            let screen = Screen {
+                capabilities: &self.body.capabilities,
+                max_height: self.body.max_height.or(self.preferences.max_height),
+            };
+            let mut left = [REMOTE_ATTEMPTS, CLAIMING_ATTEMPTS];
+            for stream in rank(list.streams, before, &self.languages, screen) {
+                let left = &mut left[usize::from(claims(&stream.info, &self.languages))];
+                if *left == 0 {
+                    continue;
+                }
+                *left -= 1;
                 sources.push(Source::remote(self.state, stream).await?);
             }
             if let Some(opened) = self.first(sources, &mut failure).await {

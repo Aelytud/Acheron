@@ -5,7 +5,7 @@ use acheron_core::playback::PlaybackInput;
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use serde_json::{Value, json};
 
-use crate::support::{ANNA, As, BEN, TestApp, WATCH, request};
+use crate::support::{ANNA, As, BEN, TestApp, WATCH, remote, request};
 
 fn movie(extra: &Value) -> Value {
     let mut body = json!({
@@ -103,7 +103,7 @@ async fn the_next_episode_uses_the_kind_of_source_of_the_last_one() {
 }
 
 #[tokio::test]
-async fn a_failing_pick_is_replaced_at_most_twice() {
+async fn a_failing_pick_is_replaced_a_few_times() {
     let app = TestApp::new().await;
     app.player
         .unplayable
@@ -114,12 +114,54 @@ async fn a_failing_pick_is_replaced_at_most_twice() {
     assert_eq!(session["stream"]["id"], "r1");
     assert_eq!(app.player.opened(), ["r2", "r4", "r1"]);
 
+    // The list goes on, but nobody waits for all of it.
     app.player.requests.lock().unwrap().clear();
-    app.player.unplayable.lock().unwrap().insert("r1".into());
+    let names: Vec<String> = (0..9).map(|i| format!("x{i}")).collect();
+    *app.sources.streams.lock().unwrap() =
+        names.iter().map(|name| remote(name, None, true)).collect();
+    app.player.unplayable.lock().unwrap().extend(names.clone());
     let reply = app.post(ANNA, "/playback", movie(&json!({}))).await;
     assert_eq!(reply.status, StatusCode::BAD_GATEWAY);
     assert_eq!(reply.code(), "source_unplayable");
-    assert_eq!(app.player.opened(), ["r2", "r4", "r1"]);
+    assert_eq!(app.player.opened(), names[..6]);
+}
+
+#[tokio::test]
+async fn a_source_without_the_language_it_claims_has_to_wait() {
+    let app = TestApp::new().await;
+    let preferences = json!({ "audioLanguages": ["de", "en"] });
+    app.put(ANNA, "/preferences", preferences).await.ok();
+    let labelled = |name: &str, language: &str| {
+        let mut source = remote(name, None, true);
+        source.info.languages = vec![language.into()];
+        source
+    };
+    *app.sources.streams.lock().unwrap() = vec![
+        labelled("english", "English"),
+        labelled("false", "German"),
+        labelled("dead", "German"),
+        labelled("german", "German"),
+    ];
+    app.player.foreign.lock().unwrap().insert("false".into());
+    app.player.unplayable.lock().unwrap().insert("dead".into());
+    let session = open(&app, movie(&json!({}))).await;
+    assert_eq!(session["stream"]["id"], "german");
+    assert_eq!(app.player.opened(), ["false", "dead", "german"]);
+
+    // Nothing in German at all: what opened before, in another language.
+    app.player.requests.lock().unwrap().clear();
+    app.player
+        .unplayable
+        .lock()
+        .unwrap()
+        .insert("german".into());
+    let session = open(&app, movie(&json!({}))).await;
+    assert_eq!(session["stream"]["id"], "false");
+    assert_eq!(app.player.last().required_language, None);
+
+    // Somebody who chooses a source gets it.
+    let session = open(&app, movie(&json!({ "streamId": "false" }))).await;
+    assert_eq!(session["stream"]["id"], "false");
 }
 
 #[tokio::test(start_paused = true)]
@@ -135,7 +177,7 @@ async fn silent_sources_leave_time_for_others_and_for_an_answer() {
         .silent
         .lock()
         .unwrap()
-        .extend(["r4".into(), "r1".into()]);
+        .extend(["r4".into(), "r1".into(), "r3".into()]);
     let reply = app.post(ANNA, "/playback", movie(&json!({}))).await;
     assert_eq!(reply.status, StatusCode::BAD_GATEWAY);
     assert_eq!(reply.code(), "source_unplayable");
@@ -179,7 +221,7 @@ async fn a_full_server_and_missing_sources_have_their_own_codes() {
         .busy
         .lock()
         .unwrap()
-        .extend(["r1".into(), "r2".into(), "r4".into()]);
+        .extend(["r1".into(), "r2".into(), "r3".into(), "r4".into()]);
     let reply = app.post(ANNA, "/playback", movie(&json!({}))).await;
     assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(reply.code(), "too_many_sessions");

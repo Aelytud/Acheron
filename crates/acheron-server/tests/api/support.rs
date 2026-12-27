@@ -298,6 +298,8 @@ pub struct FakePlayer {
     pub requests: Mutex<Vec<PlaybackRequest>>,
     /// Sources (last part of the address or path) that do not open.
     pub unplayable: Mutex<BTreeSet<String>>,
+    /// Sources without the language they claim.
+    pub foreign: Mutex<BTreeSet<String>>,
     /// Sources that never answer.
     pub silent: Mutex<BTreeSet<String>>,
     /// Sources the server has no capacity for.
@@ -350,6 +352,7 @@ impl Player for FakePlayer {
         };
         let owner = request.owner.clone();
         let offset_secs = request.start_secs;
+        let is_required = request.required_language.is_some();
         self.requests.lock().unwrap().push(request);
         let silent = self.silent.lock().unwrap().contains(&name);
         if silent {
@@ -362,6 +365,9 @@ impl Player for FakePlayer {
         }
         if self.unplayable.lock().unwrap().contains(&name) {
             return Err(CoreError::Upstream("The source cannot be played".into()));
+        }
+        if is_required && self.foreign.lock().unwrap().contains(&name) {
+            return Err(CoreError::NotFound("audio in the wanted language".into()));
         }
         let info = SessionInfo {
             id: Uuid::new_v4(),

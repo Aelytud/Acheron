@@ -186,6 +186,11 @@ impl FfmpegPlayer {
                 "This source is not available. Please choose another one.".into(),
             ));
         }
+        if let Some(code) = &request.required_language
+            && !decision::may_speak(&media, code)
+        {
+            return Err(CoreError::NotFound("audio in the wanted language".into()));
+        }
         let plan = decision::decide(&media, &request, self.config.transcode_max_height)?;
         let mut permits = vec![slot];
         if plan.mode == PlaybackMode::Transcode {
